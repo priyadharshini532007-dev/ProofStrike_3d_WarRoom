@@ -1,0 +1,1 @@
+forbidden_scan: clean (no input-sending or memory-reading code, no secrets, .env ignored)

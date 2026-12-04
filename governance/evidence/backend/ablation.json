@@ -1,0 +1,47 @@
+{
+ "V0": {
+  "name": "single agent (baseline)",
+  "planted": {
+   "n": 20,
+   "caught": 0,
+   "held": 0
+  },
+  "false_per_100": null
+ },
+ "V1": {
+  "name": "2 agents, no gate",
+  "planted": {
+   "n": 20,
+   "caught": 0,
+   "held": 0
+  },
+  "false_per_100": null
+ },
+ "V2": {
+  "name": "2 agents + templates + code gate",
+  "planted": {
+   "n": 20,
+   "caught": 20,
+   "held": 0
+  },
+  "false_per_100": null
+ },
+ "V3": {
+  "name": "full MVP (gate + plan check + 2nd verifier)",
+  "planted": {
+   "n": 20,
+   "caught": 20,
+   "held": 0
+  },
+  "false_per_100": null
+ },
+ "V4": {
+  "name": "full MVP minus 2nd verifier",
+  "planted": {
+   "n": 20,
+   "caught": 20,
+   "held": 0
+  },
+  "false_per_100": null
+ }
+}

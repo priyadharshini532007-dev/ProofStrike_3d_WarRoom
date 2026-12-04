@@ -63,9 +63,13 @@ def validate(register):
             if not evidence:
                 problems.append(f"{r['id']}: verified but no evidence recorded")
             else:
-                for path in evidence if isinstance(evidence, list) else [evidence]:
+                for item in evidence if isinstance(evidence, list) else [evidence]:
+                    path = item.split(" (")[0].strip()          # "file (note)" -> file
+                    path, _, test = path.partition("::")        # "file::test_name" -> file + test
                     if not (ROOT / path).exists():
                         problems.append(f"{r['id']}: evidence file missing: {path}")
+                    elif test and f"def {test}(" not in (ROOT / path).read_text(encoding="utf-8"):
+                        problems.append(f"{r['id']}: evidence test missing: {path}::{test}")
     return problems
 
 

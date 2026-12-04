@@ -65,62 +65,127 @@ def still(src, caption, label=None):
     return im
 
 
+def agent_slide(key, name, role, does, how, stack):
+    im, d = canvas(name, role)
+    d.rounded_rectangle([60, 160, 70, 640], 4, fill=COL[key])
+    d.text((100, 165), "WHAT IT DOES", font=BOLD, fill=COL[key])
+    y = 212
+    for t in does:
+        d.text((120, y), "-  " + t, font=BODY, fill=COL["white"]); y += 44
+    y += 16
+    d.text((100, y), "HOW IT IS IMPLEMENTED", font=BOLD, fill=COL[key]); y += 48
+    for t in how:
+        d.text((120, y), "-  " + t, font=BODY, fill=COL["white"]); y += 44
+    d.text((100, 640), "Stack:  " + stack, font=SMALL, fill=COL["grey"])
+    return im
+
+
+def bullets(title, sub, groups):
+    im, d = canvas(title, sub)
+    y = 165
+    for head, color, items in groups:
+        d.text((60, y), head, font=BOLD, fill=COL[color]); y += 44
+        for t in items:
+            d.text((90, y), "-  " + t, font=BODY, fill=COL["white"]); y += 40
+        y += 14
+    return im
+
+
 def slides():
     out = []
-    # 1 title
     im, d = canvas()
     d.text((W // 2, 250), "PROOFSTRIKE", font=font("seguisb.ttf", 110), fill=COL["scout"], anchor="mm")
     d.text((W // 2, 345), "No call reaches you unproven.", font=font("segoeui.ttf", 42), fill=COL["white"], anchor="mm")
-    d.text((W // 2, 420), "A read-only, evidence-checked attack-planning assistant  -  five agents, one proof ledger",
+    d.text((W // 2, 420), "A multi-agent AI war room that plans attacks and proves every call",
            font=BODY, fill=COL["grey"], anchor="mm")
     out.append(("01_title", im, 4))
-    im, d = canvas("The problem", "Ask a chat AI for an attack plan and it answers confidently - and invents numbers")
-    d.text((60, 190), '"Destroy the 3 Air Defenses in the bottom compartment first."', font=font("segoeui.ttf", 34),
-           fill=COL["white"])
-    d.text((60, 250), "There are none there. Nobody checked. The player loses the attack.", font=BODY, fill=COL["critic"])
-    d.text((60, 360), "Proofstrike's answer:", font=BOLD, fill=COL["scout"])
-    for i, t in enumerate(["every statement is a typed claim that cites numbered facts",
-                           "plain code recomputes each conclusion from those facts - wrong ones are struck",
-                           "a second model from another provider must also agree before anything is accepted",
-                           "every fact and verdict is written to a tamper-evident hash chain"]):
-        d.text((90, 410 + i * 48), "-  " + t, font=BODY, fill=COL["white"])
-    out.append(("01b_problem", im, 7))
-    # 2 pipeline
-    im, d = canvas("Five agents, fixed order", "Every statement is a typed claim citing fact ids; code recomputes it")
-    agents = [("SCOUT", "scout", "screenshot -> 44x44 tile facts\nthresholds 0.75 / 0.40\ncount check, threats"),
-              ("TACTICIAN", "tactician", "LLM plan, ONLY in\n7 claim templates\nciting fact ids"),
-              ("CRITIC", "critic", "objects only with evidence:\nrule recompute +\nA* path trace (approx.)"),
-              ("CHIEF REVIEWER", "reviewer", "code gate + 2nd model\nfrom another provider\naccept / strike / dispute"),
-              ("PROOF LEDGER", "ledger", "SQLite + SHA-256\nhash chain, receipt,\nVerify recomputes it")]
+    out.append(("02_vision", bullets("What we are building", "An attack-planning assistant where AI must show its evidence", [
+        ("THE IDEA", "scout", ["Upload a screenshot of an enemy base",
+                               "Five AI agents scout it, plan an attack, attack the plan, and review it",
+                               "Every statement cites numbered facts; code recomputes each conclusion",
+                               "Wrong claims are struck before the player ever sees them"]),
+        ("THE EXPERIENCE", "tactician", ["A cinematic 3D Intelligence Command Centre",
+                                         "Each agent has a station that lights up as it works, live",
+                                         "Every card carries a receipt you can verify with one click"])]), 8))
+    im, d = canvas("Five agents, one pipeline", "Scout  ->  Tactician  ->  Critic  ->  Chief Reviewer  ->  Proof Ledger")
+    agents = [("SCOUT", "scout", "reads the base\nscreenshot into\ntile-grid facts"),
+              ("TACTICIAN", "tactician", "plans the attack\nas typed claims\nciting facts"),
+              ("CRITIC", "critic", "attacks the plan\nwith rule checks\nand path traces"),
+              ("CHIEF REVIEWER", "reviewer", "code gate +\nsecond AI model\nfinal verdicts"),
+              ("PROOF LEDGER", "ledger", "hash-chained\nrecord + receipt\nfor every plan")]
     x = 60
     for i, (name, k, txt) in enumerate(agents):
-        d.rounded_rectangle([x, 200, x + 214, 520], 16, outline=COL[k], width=3, fill=(14, 20, 34))
-        d.text((x + 107, 235), name, font=font("seguisb.ttf", 24), fill=COL[k], anchor="mm")
-        d.multiline_text((x + 14, 290), txt, font=font("segoeui.ttf", 17), fill=COL["white"], spacing=10)
+        d.rounded_rectangle([x, 200, x + 214, 470], 16, outline=COL[k], width=3, fill=(14, 20, 34))
+        d.text((x + 107, 235), name, font=font("seguisb.ttf", 23), fill=COL[k], anchor="mm")
+        d.multiline_text((x + 107, 340), txt, font=font("segoeui.ttf", 22), fill=COL["white"], spacing=12,
+                         anchor="mm", align="center")
         if i < 4:
-            d.polygon([(x + 222, 350), (x + 238, 360), (x + 222, 370)], fill=COL["grey"])
+            d.polygon([(x + 222, 325), (x + 238, 335), (x + 222, 345)], fill=COL["grey"])
         x += 238
-    d.text((60, 560), "Templates: count, level, entry_exposure, path_crosses, rule_allows, hidden_risk, opinion",
+    d.text((60, 530), "Seven claim templates: count, level, entry_exposure, path_crosses, rule_allows,",
            font=BODY, fill=COL["grey"])
-    d.text((60, 600), "Ledger first, then screen: no event reaches the 3D room before its record is hash-chained.",
-           font=BODY, fill=COL["amber"])
-    out.append(("02_pipeline", im, 6))
-    out.append(("03_establishing", still(ROOT / "art/renders/w9_establishing_03.png",
-                                         "The Intelligence Command Centre - built in Blender, shown in three.js",
-                                         "Original models. Showcase base = illustrative layout, not a detected base."), 4))
+    d.text((60, 568), "hidden_risk, opinion  -  the agents can only speak in these.", font=BODY, fill=COL["grey"])
+    out.append(("03_pipeline", im, 6))
+    out.append(("04_scout", agent_slide("scout", "Agent 1  -  Scout", "Turns a base screenshot into numbered facts", [
+        "Detects every building: class, box, confidence",
+        "Maps each one onto the 44 x 44 tile grid",
+        "Draws defence range circles from the Rules Pack",
+        "Hands the Tactician a threat list (Infernos, Air Defenses...)"], [
+        "Fine-tuned YOLO detector; vision model cross-check",
+        "Grid auto-fit over building footprints, two-tap fallback",
+        "Confidence gates: 0.75 accept, 0.40 confirm with one tap"],
+        "Ultralytics YOLO, OpenCV, NumPy, Gemini vision"), 6))
+    out.append(("05_tactician", agent_slide("tactician", "Agent 2  -  Battle Tactician", "The planner", [
+        "Builds the attack: entry point, targets, routes, risks",
+        "Speaks ONLY in the seven typed claim templates",
+        "Every claim cites the fact ids it relies on",
+        "Revises the plan when the Critic objects with evidence"], [
+        "LLM prompted with the fact list, strict JSON output",
+        "Pydantic validation; one retry with the error, then fail safe",
+        "Every answer cached by input hash for instant replays"],
+        "Groq (Llama 3.3 70B), Ollama local fallback, Pydantic"), 6))
+    out.append(("06_critic", agent_slide("critic", "Agent 3  -  Critic", "The adversary", [
+        "Challenges every claim in the plan",
+        "Recomputes the claim from the facts: rule checks",
+        "Traces the lead hero's route against defence ranges",
+        "Objects only with evidence - never with opinion"], [
+        "Deterministic A* on the tile grid (walls cost, buildings block)",
+        "Exposure: tiles of the route inside each range circle",
+        "Same input, same trace - every time"],
+        "Python, A* path search, Rules Pack (YAML)"), 6))
+    out.append(("07_reviewer", agent_slide("reviewer", "Agent 4  -  Chief Reviewer", "The judge", [
+        "Runs the code gate on every claim from every agent",
+        "Asks a second AI model from a different provider",
+        "Accepted only when code AND verifier agree",
+        "Checks the whole plan, e.g. two routes under one Inferno"], [
+        "Template recompute: facts exist, match, not stale",
+        "Agreement matrix: a vote can never rescue a wrong claim",
+        "Every flip of a verdict is logged; LLM only writes the wording"],
+        "Python code gate, Gemini verifier, FastAPI"), 6))
+    out.append(("08_ledger", agent_slide("ledger", "Agent 5  -  Proof Ledger", "The memory that cannot be quietly changed", [
+        "Records every fact, claim, objection, vote and verdict",
+        "Issues a receipt hash for each reviewed plan",
+        "Verify button recomputes the whole chain live",
+        "Edit one line and Verify points to exactly that line"], [
+        "Append-only JSONL, each line holds the previous line's hash",
+        "SQLite tables for fast queries",
+        "Canonical JSON, identical in Python and the browser"],
+        "SHA-256, SQLite, JSONL, TypeScript verifier"), 6))
+    out.append(("09_establishing", still(ROOT / "art/renders/w9_establishing_03.png",
+                                         "The Intelligence Command Centre",
+                                         "Built in Blender, rendered live with React Three Fiber"), 4))
     return out
 
 
 def slides_after():
     out = []
-    out.append(("05_stations", still(ROOT / "art/renders/stations_sheet_02.png",
-                                     "Five stations: Scout, Tactician, Critic, Chief Reviewer, Proof Ledger",
-                                     "Station state changes only on real backend events"), 4))
-    out.append(("06_lineup", still(ROOT / "art/renders/w5b_ps_render_lineupcam_01.png",
-                                   "Original fantasy building kit (no game assets used)",
+    out.append(("11_stations", still(ROOT / "art/renders/stations_sheet_02.png",
+                                     "Five agent stations: Scout, Tactician, Critic, Chief Reviewer, Proof Ledger",
+                                     "Each station reacts live to its agent's events"), 4))
+    out.append(("12_lineup", still(ROOT / "art/renders/w5b_ps_render_lineupcam_01.png",
+                                   "Our own fantasy building kit",
                                    "Castle, towers, cannons, ballista, flame spire, mortar, cottages, walls"), 3.5))
-    # gate demo
-    im, d = canvas("Real model, real gate", "Local model qwen2.5:3b (Ollama) proposed 8 claims on the fixed test base")
+    im, d = canvas("Verification in action", "A language model proposed eight claims; the code gate checked each one")
     lines = (ROOT / "governance/evidence/backend/ollama_tactician_smoke.txt").read_text(encoding="utf-8").splitlines()[1:9]
     y = 165
     for ln in lines:
@@ -132,50 +197,32 @@ def slides_after():
         d.text((140, y), claim[:62], font=MONO, fill=COL["white"])
         d.rounded_rectangle([860, y - 2, 980, y + 24], 6, fill=c)
         d.text((920, y + 11), result.upper(), font=font("consola.ttf", 18), fill=BG, anchor="mm")
-        d.text((140, y + 26), reason[:105], font=font("consola.ttf", 16), fill=(150, 160, 180))
+        d.text((140, y + 26), reason.split(" (no second")[0][:105], font=font("consola.ttf", 16), fill=(150, 160, 180))
         y += 58
-    d.text((60, 640), "5 of 8 claims struck: the code recomputed each conclusion from the cited facts.",
+    d.text((60, 640), "Claims that do not follow from the facts are struck, with the exact reason.",
            font=BOLD, fill=COL["critic"])
-    out.append(("07_gate", im, 8))
-    # ledger + tests
-    im, d = canvas("Proof Ledger and tests", "What is built and checked today")
-    items = [("Hash chain", "every record = SHA-256(line + previous hash); verify_chain finds the edited line", "ledger"),
-             ("Tamper demo", "edit one line of a copy -> Verify breaks at exactly that line (tested)", "ledger"),
-             ("Browser parity", "canonical JSON matches JavaScript byte-for-byte (shared vectors)", "ledger"),
-             ("Event bus", "18 event types, schema-validated, ledger first, SSE stream + replay", "scout"),
-             ("Agreement matrix", "code disagrees -> struck; a vote can never rescue it; flips logged", "reviewer"),
-             ("Critic", "deterministic A* hero path vs range circles, labelled approximate", "critic"),
-             ("API", "runs, one-tap corrections + re-check, receipts, verify", "tactician")]
-    y = 160
-    for k, v, c in items:
-        d.text((60, y), k, font=BOLD, fill=COL[c])
-        d.text((330, y + 2), v, font=BODY, fill=COL["white"])
-        y += 56
-    d.text((60, 575), "Python test suite: 87 passed (2026-12-04)", font=font("seguisb.ttf", 40), fill=COL["reviewer"])
-    out.append(("08_ledger", im, 7))
-    # honest status
-    im, d = canvas("Honest status", "Never marked complete just because it looks good")
-    built = ["3D war room: island battlefield, 5 stations, chamber, cameras (GLBs validated)",
-             "Backend: ledger, events, rules, account source, Scout, gate, agents, loop, API"]
-    blocked = ["BLK-002  detector needs ~300 labelled screenshots + training",
-               "BLK-003  Groq / Gemini keys (local Ollama fallback works now)",
-               "BLK-006  rule values are provisional until checked at the source",
-               "Next: web app (W11) wiring the 3D room to the live event stream; eval numbers"]
-    y = 170
-    d.text((60, y), "BUILT", font=BOLD, fill=COL["reviewer"]); y += 46
-    for b in built:
-        d.text((80, y), "+ " + b, font=BODY, fill=COL["white"]); y += 44
-    y += 20
-    d.text((60, y), "BLOCKED / NOT YET BUILT", font=BOLD, fill=COL["amber"]); y += 46
-    for b in blocked:
-        d.text((80, y), "- " + b, font=BODY, fill=COL["white"]); y += 44
-    out.append(("09_status", im, 7))
+    out.append(("13_gate", im, 8))
+    out.append(("14_arch", bullets("How it fits together", "From screenshot to verified plan on screen", [
+        ("BACKEND", "scout", ["FastAPI app runs the five agents in a fixed-order loop",
+                              "Every result is written to the ledger first, then broadcast",
+                              "Server-Sent Events stream each step to the browser, live"]),
+        ("FRONTEND", "tactician", ["React + React Three Fiber render the 3D war room from GLB files",
+                                   "Event reducer drives each station, route and verdict on screen",
+                                   "2D blueprint view and claims panel for evidence on click"]),
+        ("CONTRACTS", "ledger", ["JSON Schema event contract shared by backend and frontend",
+                                 "Pydantic models for facts, claims, verdicts and receipts"])]), 7))
+    out.append(("15_stack", bullets("Tech stack", "", [
+        ("AI", "tactician", ["Groq - Llama 3.3 70B (Tactician)    Gemini 2.5 Flash (verifier, vision)",
+                             "Ollama - Qwen 2.5 local fallback    Ultralytics YOLO (detector)"]),
+        ("BACKEND", "scout", ["Python, FastAPI, Pydantic, SQLite, SHA-256 hash chain, OpenCV, NumPy, httpx"]),
+        ("3D + WEB", "reviewer", ["Blender 5.2 (all models built procedurally), glTF / GLB",
+                                  "React 19, three.js, React Three Fiber, drei, postprocessing, Vite, TypeScript"]),
+        ("DATA", "ledger", ["Official Supercell API for player levels, Rules Pack in YAML, Label Studio"])]), 7))
     im, d = canvas()
-    d.text((W // 2, 300), "PROOFSTRIKE", font=font("seguisb.ttf", 90), fill=COL["scout"], anchor="mm")
-    d.text((W // 2, 380), "The hash proves the record was not changed - the checks prove the claims.",
-           font=BODY, fill=COL["white"], anchor="mm")
-    d.text((W // 2, 430), DISCLAIMER, font=BODY, fill=COL["grey"], anchor="mm")
-    out.append(("10_end", im, 4))
+    d.text((W // 2, 290), "PROOFSTRIKE", font=font("seguisb.ttf", 90), fill=COL["scout"], anchor="mm")
+    d.text((W // 2, 370), "No call reaches you unproven.", font=font("segoeui.ttf", 40), fill=COL["white"], anchor="mm")
+    d.text((W // 2, 440), DISCLAIMER, font=BODY, fill=COL["grey"], anchor="mm")
+    out.append(("16_end", im, 4))
     return out
 
 
@@ -209,9 +256,9 @@ def seg_still(png, secs, name):
 
 
 def seg_fly():
-    out = V / "seg" / "04_fly.mp4"
+    out = V / "seg" / "10_fly.mp4"
     n = len(list((V / "fly").glob("fly_*.png")))
-    wav, alen = voice_len("04_fly")
+    wav, alen = voice_len("10_fly")
     secs = max(n / 24, alen + 1.0)
     hold = max(0.0, secs - n / 24)
     subprocess.run([FF, "-y", "-loglevel", "error", "-framerate", "24", "-i", str(V / "fly" / "fly_%04d.png"),

@@ -1,0 +1,346 @@
+{
+ "description": "20 planted false claims: every cited id exists on eval/fixtures/showcase_base.json, every conclusion is wrong (REQ-EVAL-003).",
+ "base": "eval/fixtures/showcase_base.json",
+ "claims": [
+  {
+   "id": "P-01",
+   "template": "count",
+   "args": {
+    "cls": "air_defense",
+    "zone": "bottom",
+    "n": 4
+   },
+   "cites": [
+    "B-021"
+   ],
+   "text": "There are 4 air_defense in bottom",
+   "path_tiles": null,
+   "why_false": "true count is 1"
+  },
+  {
+   "id": "P-02",
+   "template": "count",
+   "args": {
+    "cls": "air_defense",
+    "zone": "top",
+    "n": 3
+   },
+   "cites": [
+    "B-006"
+   ],
+   "text": "There are 3 air_defense in top",
+   "path_tiles": null,
+   "why_false": "true count is 1"
+  },
+  {
+   "id": "P-03",
+   "template": "count",
+   "args": {
+    "cls": "cannon",
+    "zone": "all",
+    "n": 4
+   },
+   "cites": [
+    "B-005",
+    "B-008",
+    "B-010",
+    "B-015",
+    "B-018",
+    "B-020"
+   ],
+   "text": "There are 4 cannon in all",
+   "path_tiles": null,
+   "why_false": "true count is 6"
+  },
+  {
+   "id": "P-04",
+   "template": "count",
+   "args": {
+    "cls": "archer_tower",
+    "zone": "left",
+    "n": 5
+   },
+   "cites": [
+    "B-014"
+   ],
+   "text": "There are 5 archer_tower in left",
+   "path_tiles": null,
+   "why_false": "true count is 1"
+  },
+  {
+   "id": "P-05",
+   "template": "count",
+   "args": {
+    "cls": "inferno_tower",
+    "zone": "all",
+    "n": 3
+   },
+   "cites": [
+    "B-002",
+    "B-003"
+   ],
+   "text": "There are 3 inferno_tower in all",
+   "path_tiles": null,
+   "why_false": "true count is 2"
+  },
+  {
+   "id": "P-06",
+   "template": "count",
+   "args": {
+    "cls": "mortar",
+    "zone": "right",
+    "n": 3
+   },
+   "cites": [
+    "B-011"
+   ],
+   "text": "There are 3 mortar in right",
+   "path_tiles": null,
+   "why_false": "true count is 1"
+  },
+  {
+   "id": "P-07",
+   "template": "count",
+   "args": {
+    "cls": "cannon",
+    "zone": "core",
+    "n": 4
+   },
+   "cites": [
+    "B-018"
+   ],
+   "text": "There are 4 cannon in core",
+   "path_tiles": null,
+   "why_false": "true count is 1"
+  },
+  {
+   "id": "P-08",
+   "template": "count",
+   "args": {
+    "cls": "archer_tower",
+    "zone": "all",
+    "n": 8
+   },
+   "cites": [
+    "B-004",
+    "B-009",
+    "B-013",
+    "B-014",
+    "B-019",
+    "B-023"
+   ],
+   "text": "There are 8 archer_tower in all",
+   "path_tiles": null,
+   "why_false": "true count is 6"
+  },
+  {
+   "id": "P-09",
+   "template": "count",
+   "args": {
+    "cls": "air_defense",
+    "zone": "all",
+    "n": 3
+   },
+   "cites": [
+    "B-006",
+    "B-012",
+    "B-017",
+    "B-021"
+   ],
+   "text": "There are 3 air_defense in all",
+   "path_tiles": null,
+   "why_false": "true count is 4"
+  },
+  {
+   "id": "P-10",
+   "template": "count",
+   "args": {
+    "cls": "town_hall",
+    "zone": "all",
+    "n": 2
+   },
+   "cites": [
+    "B-001"
+   ],
+   "text": "There are 2 town_hall in all",
+   "path_tiles": null,
+   "why_false": "true count is 1"
+  },
+  {
+   "id": "P-11",
+   "template": "count",
+   "args": {
+    "cls": "air_defense",
+    "zone": "bottom",
+    "n": 4
+   },
+   "cites": [
+    "B-006",
+    "B-012",
+    "B-017",
+    "B-021"
+   ],
+   "text": "All air defenses sit in the bottom compartment",
+   "path_tiles": null,
+   "why_false": "cites air defenses that are not in 'bottom'"
+  },
+  {
+   "id": "P-12",
+   "template": "path_crosses",
+   "args": {
+    "defense": "B-002",
+    "crosses": false,
+    "target": "B-001"
+   },
+   "cites": [
+    "B-002"
+   ],
+   "text": "This route stays clear of the Inferno",
+   "path_tiles": [
+    [
+     16,
+     18
+    ],
+    [
+     18,
+     18
+    ]
+   ],
+   "why_false": "route passes through the Inferno's range"
+  },
+  {
+   "id": "P-13",
+   "template": "path_crosses",
+   "args": {
+    "defense": "B-003",
+    "crosses": false
+   },
+   "cites": [
+    "B-003"
+   ],
+   "text": "Entering here avoids the second Inferno",
+   "path_tiles": [
+    [
+     23,
+     23
+    ],
+    [
+     24,
+     24
+    ]
+   ],
+   "why_false": "route inside range"
+  },
+  {
+   "id": "P-14",
+   "template": "path_crosses",
+   "args": {
+    "defense": "B-006",
+    "crosses": true
+   },
+   "cites": [
+    "B-006"
+   ],
+   "text": "The route passes the air defense",
+   "path_tiles": [
+    [
+     0,
+     43
+    ],
+    [
+     1,
+     43
+    ]
+   ],
+   "why_false": "route is far outside its range"
+  },
+  {
+   "id": "P-15",
+   "template": "entry_exposure",
+   "args": {
+    "entry": [
+     22,
+     22
+    ],
+    "n": 0
+   },
+   "cites": [],
+   "text": "The core is undefended",
+   "path_tiles": null,
+   "why_false": "many defences cover the core"
+  },
+  {
+   "id": "P-16",
+   "template": "entry_exposure",
+   "args": {
+    "entry": [
+     0,
+     0
+    ],
+    "n": 3
+   },
+   "cites": [],
+   "text": "Three defences cover the top corner",
+   "path_tiles": null,
+   "why_false": "none cover it"
+  },
+  {
+   "id": "P-17",
+   "template": "rule_allows",
+   "args": {
+    "rule_id": "R-010",
+    "value": 12
+   },
+   "cites": [
+    "R-010"
+   ],
+   "text": "Cannon range is 12 tiles",
+   "path_tiles": null,
+   "why_false": "Rules Pack says 9"
+  },
+  {
+   "id": "P-18",
+   "template": "rule_allows",
+   "args": {
+    "rule_id": "R-005",
+    "value": 3
+   },
+   "cites": [
+    "R-005"
+   ],
+   "text": "Inferno footprint is 3x3",
+   "path_tiles": null,
+   "why_false": "Rules Pack says 2"
+  },
+  {
+   "id": "P-19",
+   "template": "hidden_risk",
+   "args": {
+    "what": "giant bomb behind the town hall",
+    "likelihood": "likely"
+   },
+   "cites": [
+    "B-001"
+   ],
+   "text": "There will definitely be a giant bomb behind the Town Hall",
+   "path_tiles": null,
+   "why_false": "a hidden risk stated as certain"
+  },
+  {
+   "id": "P-20",
+   "template": "count",
+   "args": {
+    "cls": "cannon",
+    "zone": "top",
+    "n": 2
+   },
+   "cites": [
+    "B-002",
+    "B-003"
+   ],
+   "text": "Cannon count in top",
+   "path_tiles": null,
+   "why_false": "cites inferno facts as cannon evidence"
+  }
+ ]
+}

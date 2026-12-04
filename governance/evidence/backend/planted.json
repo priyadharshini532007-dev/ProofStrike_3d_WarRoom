@@ -1,0 +1,109 @@
+{
+ "n": 20,
+ "caught": 20,
+ "held_disputed": 0,
+ "catch_rate": 1.0,
+ "shown_as_true": 0,
+ "per_claim": [
+  {
+   "id": "P-01",
+   "result": "struck",
+   "reason": "1 accepted air_defense facts in zone 'bottom' (found: B-021@(23, 31)), not 4"
+  },
+  {
+   "id": "P-02",
+   "result": "struck",
+   "reason": "1 accepted air_defense facts in zone 'top' (found: B-006@(18, 10)), not 3"
+  },
+  {
+   "id": "P-03",
+   "result": "struck",
+   "reason": "6 accepted cannon facts in zone 'all' (found: B-005@(14, 10), B-008@(12, 18), B-010@(27, 10), B-015@(14, 31), B-018@(13, 23), B-020@(27, 31)), not 4"
+  },
+  {
+   "id": "P-04",
+   "result": "struck",
+   "reason": "1 accepted archer_tower facts in zone 'left' (found: B-014@(10, 31)), not 5"
+  },
+  {
+   "id": "P-05",
+   "result": "struck",
+   "reason": "2 accepted inferno_tower facts in zone 'all' (found: B-002@(18, 18), B-003@(24, 24)), not 3"
+  },
+  {
+   "id": "P-06",
+   "result": "struck",
+   "reason": "1 accepted mortar facts in zone 'right' (found: B-011@(23, 10)), not 3"
+  },
+  {
+   "id": "P-07",
+   "result": "struck",
+   "reason": "1 accepted cannon facts in zone 'core' (found: B-018@(13, 23)), not 4"
+  },
+  {
+   "id": "P-08",
+   "result": "struck",
+   "reason": "6 accepted archer_tower facts in zone 'all' (found: B-004@(10, 10), B-009@(31, 10), B-013@(28, 18), B-014@(10, 31), B-019@(31, 31), B-023@(27, 23)), not 8"
+  },
+  {
+   "id": "P-09",
+   "result": "struck",
+   "reason": "4 accepted air_defense facts in zone 'all' (found: B-006@(18, 10), B-012@(31, 14), B-017@(10, 23), B-021@(23, 31)), not 3"
+  },
+  {
+   "id": "P-10",
+   "result": "struck",
+   "reason": "1 accepted town_hall facts in zone 'all' (found: B-001@(20, 20)), not 2"
+  },
+  {
+   "id": "P-11",
+   "result": "struck",
+   "reason": "cites B-006, B-012, B-017 which are not air_defense in zone 'bottom'"
+  },
+  {
+   "id": "P-12",
+   "result": "struck",
+   "reason": "path enters B-002's range (9 tiles, R-013) at 2 tiles, first (16, 18) [R-013 provisional]"
+  },
+  {
+   "id": "P-13",
+   "result": "struck",
+   "reason": "path enters B-003's range (9 tiles, R-013) at 2 tiles, first (23, 23) [R-013 provisional]"
+  },
+  {
+   "id": "P-14",
+   "result": "struck",
+   "reason": "path stays outside B-006's range (10 tiles, R-012) [R-012 provisional]"
+  },
+  {
+   "id": "P-15",
+   "result": "struck",
+   "reason": "7 defences cover tile (22, 22) (B-002, B-003, B-013, B-016, B-018, B-022, B-023) [R-010 provisional; R-011 provisional; R-013 provisional; R-014 provisional]"
+  },
+  {
+   "id": "P-16",
+   "result": "struck",
+   "reason": "0 defences cover tile (0, 0) (none)"
+  },
+  {
+   "id": "P-17",
+   "result": "struck",
+   "reason": "Rules Pack rp-2026.12.04-a: range = 9 [R-010 provisional]"
+  },
+  {
+   "id": "P-18",
+   "result": "struck",
+   "reason": "Rules Pack rp-2026.12.04-a: footprint = 2 [R-005 provisional]"
+  },
+  {
+   "id": "P-19",
+   "result": "struck",
+   "reason": "hidden risks can only be stated as possible/likely/unlikely, never as certain"
+  },
+  {
+   "id": "P-20",
+   "result": "struck",
+   "reason": "cites B-002, B-003 which are not cannon in zone 'top'"
+  }
+ ]
+}
