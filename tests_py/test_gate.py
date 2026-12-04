@@ -1,5 +1,5 @@
 """tests_py/test_gate.py - REQ-REV-001/003/004/005/007."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from core.gate import Gate, plan_hash
 from core.ids import RunIds
@@ -8,7 +8,7 @@ from rules import load_rules
 from tests_py.fixtures import IMAGE_HASH, base_facts, fact_by
 
 R = load_rules.load()
-NOW = datetime(2026, 12, 4, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 4, 12, tzinfo=UTC)
 
 
 def gate(facts=None, **kw):

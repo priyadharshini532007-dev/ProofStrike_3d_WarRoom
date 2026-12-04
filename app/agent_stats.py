@@ -21,7 +21,7 @@ import json
 import statistics
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
@@ -147,7 +147,7 @@ STATIC: dict[str, dict[str, Any]] = {
 }
 
 
-def _ts(s: str) -> Optional[datetime]:
+def _ts(s: str) -> datetime | None:
     try:
         return datetime.fromisoformat(s.replace("Z", "+00:00"))
     except (ValueError, AttributeError):
@@ -203,7 +203,7 @@ def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL) -> dict:
         # an agent can run more than once per run (Tactician revision, Critic second pass): pair each start with
         # the next finish in the same run
         lat: list[float] = []
-        open_at: dict[str, Optional[datetime]] = {}
+        open_at: dict[str, datetime | None] = {}
         started_runs: set[str] = set()
         n_done = 0
         for e in evs:
@@ -294,6 +294,32 @@ def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL) -> dict:
                         f"verify_chain over {v.get('checked')} lines at request time"),
                 _metric("Receipts issued", ledger.db.execute("SELECT COUNT(*) FROM receipts").fetchone()[0], "receipts table"),
             ]
+        # workspace: this agent's own tool calls, the messages it sent and received, and the pipeline stages it ran
+        tools = [{"run_id": e["run_id"], "seq": e["seq"], "ts": e["ts"], **(e.get("payload") or {})}
+                 for e in evs if e["type"] == "agent.tool"]
+        per_tool: dict[str, list[int]] = {}
+        for t in tools:
+            per_tool.setdefault(t.get("tool", "?"), []).append(int(t.get("ms") or 0))
+        def involves(p: dict, key: str = key) -> bool:        # sent by this agent, addressed to it, or broadcast to all
+            return key in (p.get("from"), p.get("to")) or p.get("to") == "all"
+        msgs = [{"run_id": e["run_id"], "seq": e["seq"], "ts": e["ts"], **(e.get("payload") or {})}
+                for e in events if e["type"] == "agent.message" and involves(e.get("payload") or {})]
+        stages = [{"run_id": e["run_id"], "seq": e["seq"], "ts": e["ts"], **{k: v for k, v in (e.get("payload") or {}).items() if k != "data"}}
+                  for e in evs if e["type"] == "pipeline.stage"]
+        tool_ms = [t for v in per_tool.values() for t in v]
+        perf += [
+            _metric("Tool calls", len(tools), "agent.tool events in live runs"),
+            _metric("Median tool call (ms)", round(statistics.median(tool_ms)) if tool_ms else None,
+                    "agent.tool ms per call" if tool_ms else "no tool call recorded yet"),
+            _metric("Failed tool calls", sum(1 for t in tools if not t.get("ok")), "agent.tool events with ok = false"),
+        ]
+        workspace = {
+            "tools": tools[-15:],
+            "tool_stats": [{"tool": k, "calls": len(v), "median_ms": round(statistics.median(v)), "max_ms": max(v)}
+                           for k, v in sorted(per_tool.items())],
+            "messages": msgs[-15:],
+            "stages": stages[-10:],
+        }
         if latest_run:
             current.insert(0, f"Latest run {latest_run['run_id']}: {latest_run.get('status')}")
         out[key] = {
@@ -301,6 +327,7 @@ def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL) -> dict:
             "intelligence": {"status": status, "current": current, "history": recent,
                              "last_active": evs[-1]["ts"] if evs else None},
             "performance": perf,
+            "workspace": workspace,
         }
     return {"generated_at": now_iso(), "runs": len(runs), "agents": out}
 

@@ -617,7 +617,7 @@ export function stepBattle(bt: Battle, dt: number) {
     if (!tgt) continue;
 
     // currently breaking a wall that blocks the path?
-    let wallT = u.wall ? bt.targets.find((t) => t.id === u.wall && !t.dead) ?? null : null;
+    const wallT = u.wall ? bt.targets.find((t) => t.id === u.wall && !t.dead) ?? null : null;
     if (u.wall && !wallT) { u.wall = null; u.pathStamp = -1; u.path = []; }
 
     const hitting = wallT ?? tgt;
@@ -794,7 +794,7 @@ export interface AiStep { agent: "scout" | "tactician" | "critic" | "reviewer" |
 
 const C = GRID / 2;
 const SIDES = ["north", "east", "south", "west"] as const;
-type Side = (typeof SIDES)[number];
+export type Side = (typeof SIDES)[number];
 const sidePoint = (s: Side, i: number): [number, number] =>
   s === "north" ? [BUILD_MIN + i, BUILD_MIN] : s === "east" ? [BUILD_MAX, BUILD_MIN + i] : s === "south" ? [BUILD_MIN + i, BUILD_MAX] : [BUILD_MIN, BUILD_MIN + i];
 
@@ -959,7 +959,7 @@ export function composeArmy(limits: ReturnType<typeof armyLimits>, style: "groun
   return army;
 }
 
-function schedule(defender: Base, army: Army, side: Side): PlanStep[] {
+export function schedule(defender: Base, army: Army, side: Side): PlanStep[] {
   const steps: PlanStep[] = [];
   const edge = (i: number): [number, number] => {
     const o = C - 6 + (i % 7) * 2;

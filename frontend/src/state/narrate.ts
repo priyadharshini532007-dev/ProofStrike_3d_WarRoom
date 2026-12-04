@@ -12,7 +12,11 @@ export interface FeedItem { seq: number; agent: string; tone: Tone; title: strin
 const NAME: Record<string, string> = {
   scout: "ARCHER", tactician: "GRAND WARDEN", critic: "GUARDIAN", reviewer: "SENTINEL", ledger: "MINER", system: "System",
 };
-export const agentName = (a: string) => NAME[a] ?? a;
+export const agentName = (a: string) => NAME[a] ?? (a === "user" ? "You" : a);
+export const STAGE_TITLE: Record<number, string> = {
+  1: "Perception", 2: "State reconstruction", 3: "Knowledge retrieval", 4: "Agent analysis", 5: "Strategy generation",
+  6: "Agent debate", 7: "Decision verification", 8: "Simulation", 9: "Outcome evaluation", 10: "Improvement",
+};
 const label = (cls: string) => cls.replace(/_/g, " ");
 /** The model's wording, or the typed claim itself when the model gave none. */
 export const claimText = (c: { text: string; template: string; args: Record<string, unknown> }) =>
@@ -97,6 +101,31 @@ export function narrate(env: Envelope, s: WarRoomState): FeedItem | null {
         ...base, tone: "info", title: `Run finished in ${(p.duration_ms / 1000).toFixed(1)} s`,
         detail: s.approval ? undefined : "Waiting for your decision: review the evidence, then approve or reject the plan.",
       };
+    case "pipeline.stage":
+      return {
+        ...base, agent: p.agent ?? env.agent, tone: p.status === "failed" ? "bad" : p.status === "skipped" ? "warn" : "info",
+        title: `Stage ${p.stage}/10 · ${STAGE_TITLE[p.stage] ?? p.name}: ${p.status}`, detail: p.detail,
+      };
+    case "agent.message":
+      return {
+        ...base, agent: p.from, tone: p.kind === "challenge" || p.kind === "rejection" ? "warn" : p.kind === "approval" ? "good" : "info",
+        title: `${agentName(p.from)} → ${p.to === "all" ? "all" : agentName(p.to)} (${p.kind})`, detail: p.text,
+      };
+    case "agent.tool":
+      return null;                                   // tool calls are listed in the pipeline panel, not the feed
+    case "scout.tracks":
+      return { ...base, tone: "info", title: `ARCHER tracked ${p.tracks.length} objects across ${p.frames.length} video frames`,
+        detail: `${p.summary.visible} visible, ${p.summary.inferred} inferred (seen in other frames), ${p.summary.uncertain} uncertain, ${p.summary.unidentified} unidentified. ${p.method}.` };
+    case "strategy.candidates":
+      return { ...base, tone: "info", title: `GRAND WARDEN generated ${p.candidates.length} attack candidates`,
+        detail: `Best predicted: ${p.candidates[0]?.style} army from the ${p.candidates[0]?.side} at ${p.candidates[0]?.predicted_pct}%. ${p.note}` };
+    case "strategy.decision":
+      return { ...base, tone: p.result === "approved" ? "good" : "bad", title: `SENTINEL ${p.result} the attack: ${p.style} from the ${p.side}`, detail: p.reason };
+    case "simulation.result":
+      return { ...base, tone: "info", title: `GUARDIAN simulated it: ${p.stars}★ ${p.pct}% in ${p.time_s} s`, detail: p.note };
+    case "outcome.recorded":
+      return { ...base, tone: "info", title: `MINER recorded the ${p.source} outcome: predicted ${p.predicted_pct}% vs ${p.actual_pct}%`,
+        detail: `Error ${p.abs_error} points; the estimator now has ${p.model?.after?.n} outcomes, mean error ${p.model?.after?.mae}.` };
     case "human.approval":
       return {
         ...base, tone: "you", title: `You ${p.decision} the plan`,

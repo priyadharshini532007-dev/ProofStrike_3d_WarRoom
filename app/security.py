@@ -1,0 +1,95 @@
+"""
+app/security.py - HTTP hardening for the Proofstrike API.
+
+SecurityHeaders  adds nosniff, no framing, no referrer and a deny-all CSP to every API response (the API serves JSON and
+                 images only, never pages), and no-store on everything under /api so session-bound data is not cached.
+RateLimit        a per-client sliding window over write requests (POST / DELETE): a general limit, and a tighter one on
+                 POST /api/runs, which starts the detector and the agents. A client is its session cookie, else its IP.
+                 Over the limit -> 429 with Retry-After. In memory, per process: enough for a local single-user app.
+Upload checks    read_bounded() reads at most `limit` bytes (an oversize upload is refused without being held in memory),
+                 is_image() checks PNG / JPEG magic bytes rather than trusting the file name or the client's content type.
+Limits can be changed with PROOFSTRIKE_RATE_WRITES and PROOFSTRIKE_RATE_RUNS (requests per minute).
+"""
+from __future__ import annotations
+
+import os
+import threading
+import time
+from collections import defaultdict, deque
+
+from fastapi import HTTPException
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+MAX_SCREENSHOT = 15 * 1024 * 1024
+MAX_VIDEO = 200 * 1024 * 1024
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+JPEG_MAGIC = b"\xff\xd8\xff"
+
+HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
+class SecurityHeaders(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        for k, v in HEADERS.items():
+            response.headers.setdefault(k, v)
+        if request.url.path.startswith("/api") and "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+
+class RateLimit(BaseHTTPMiddleware):
+    def __init__(self, app, writes_per_min: int | None = None, runs_per_min: int | None = None):
+        super().__init__(app)
+        self.limits = {
+            "write": writes_per_min or int(os.environ.get("PROOFSTRIKE_RATE_WRITES", "240")),
+            "run": runs_per_min or int(os.environ.get("PROOFSTRIKE_RATE_RUNS", "20")),
+        }
+        self.hits: dict[tuple[str, str], deque] = defaultdict(deque)
+        self.lock = threading.Lock()
+
+    def _client(self, request: Request) -> str:
+        return request.cookies.get("ps_session") or (request.client.host if request.client else "unknown")
+
+    def _over(self, bucket: str, client: str, now: float) -> float | None:
+        q = self.hits[(bucket, client)]
+        while q and now - q[0] > 60:
+            q.popleft()
+        if len(q) >= self.limits[bucket]:
+            return 60 - (now - q[0])
+        q.append(now)
+        return None
+
+    async def dispatch(self, request: Request, call_next):
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            client, now = self._client(request), time.monotonic()
+            buckets = ["write"] + (["run"] if request.url.path == "/api/runs" and request.method == "POST" else [])
+            with self.lock:
+                for b in buckets:
+                    wait = self._over(b, client, now)
+                    if wait is not None:
+                        return JSONResponse({"detail": f"too many requests: limit {self.limits[b]} per minute"},
+                                            status_code=429, headers={"Retry-After": str(max(1, int(wait) + 1))})
+        return await call_next(request)
+
+
+def read_bounded(upload, limit: int, what: str) -> bytes:
+    data = upload.file.read(limit + 1)
+    if not data:
+        raise HTTPException(422, f"{what} is empty")
+    if len(data) > limit:
+        raise HTTPException(413, f"{what} is larger than {limit // (1024 * 1024)} MB")
+    return data
+
+
+def is_image(data: bytes) -> bool:
+    return data.startswith(PNG_MAGIC) or data.startswith(JPEG_MAGIC)

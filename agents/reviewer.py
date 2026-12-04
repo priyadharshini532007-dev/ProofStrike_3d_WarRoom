@@ -14,7 +14,6 @@ from the wording; a sentence that names a different decision is thrown away and 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 from agents import verifier as VER
 from agents.llm import LLM, LLMUnavailable, parse_json
@@ -31,7 +30,7 @@ def template_wording(v: Verdict) -> str:
     return f"{head}: {v.reason}"
 
 
-def safe_wording(v: Verdict, proposed: Optional[str]) -> str:
+def safe_wording(v: Verdict, proposed: str | None) -> str:
     if not proposed:
         return template_wording(v)
     low = proposed.lower()
@@ -41,7 +40,7 @@ def safe_wording(v: Verdict, proposed: Optional[str]) -> str:
     return proposed.strip()[:280]
 
 
-def word(v: Verdict, llm: Optional[LLM]) -> str:
+def word(v: Verdict, llm: LLM | None) -> str:
     if llm is None:
         return template_wording(v)
     try:
@@ -60,8 +59,8 @@ def _verdict_payload(v: Verdict) -> dict:
     return p
 
 
-def run_reviewer(bus, run_id: str, claims: list[Claim], facts: dict, gate: Gate, llm: Optional[LLM],
-                 tactician_provider: Optional[str], use_verifier: bool = True, wording_llm: bool = True):
+def run_reviewer(bus, run_id: str, claims: list[Claim], facts: dict, gate: Gate, llm: LLM | None,
+                 tactician_provider: str | None, use_verifier: bool = True, wording_llm: bool = True):
     bus.emit(run_id, "agent.started", "reviewer", {"agent": "reviewer"})
     gate.on_flip = lambda flip: bus.record(run_id, "claim_flip", flip, flip["claim"])
     verdicts: dict[str, Verdict] = {}

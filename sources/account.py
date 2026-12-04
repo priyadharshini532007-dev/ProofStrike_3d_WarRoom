@@ -20,10 +20,11 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -53,7 +54,7 @@ def norm_tag(tag: str) -> str:
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class FactIds:
@@ -70,7 +71,7 @@ class FactIds:
 # ---------------------------------------------------------------- API client
 
 class CocApi:
-    def __init__(self, token: Optional[str] = None, transport: Optional[httpx.BaseTransport] = None,
+    def __init__(self, token: str | None = None, transport: httpx.BaseTransport | None = None,
                  base: str = API_BASE, timeout: float = 10.0):
         self.token = token if token is not None else os.environ.get("COC_API_TOKEN", "")
         self.client = httpx.Client(base_url=base, transport=transport, timeout=timeout,
@@ -131,7 +132,7 @@ TYPED_KEYS = {"town_hall": "account.town_hall", "heroes": "account.hero_level", 
               "spells": "account.spell_level", "equipment": "account.equipment_level"}
 
 
-def typed_player_facts(form: dict, ids: Callable[[], str], when: Optional[datetime] = None) -> list[Fact]:
+def typed_player_facts(form: dict, ids: Callable[[], str], when: datetime | None = None) -> list[Fact]:
     """Fallback when there is no API: the player types levels. Tagged 'typed', never 'official_api'."""
     when = when or utcnow()
     if "town_hall" not in form or not 1 <= int(form["town_hall"]) <= 20:
@@ -175,7 +176,7 @@ def player_entered_war_start(start: datetime, ids: Callable[[], str]) -> Fact:
 
 def _coc_time(s: str) -> str:
     """'20261204T151405.000Z' -> ISO-8601."""
-    return datetime.strptime(s, "%Y%m%dT%H%M%S.%fZ").replace(tzinfo=timezone.utc).isoformat()
+    return datetime.strptime(s, "%Y%m%dT%H%M%S.%fZ").replace(tzinfo=UTC).isoformat()
 
 
 # ---------------------------------------------------------------- live with cache fallback
@@ -193,8 +194,8 @@ def cache_path(tag: str, cache_dir: Path = CACHE_DIR) -> Path:
     return cache_dir / f"player_{norm_tag(tag)[1:]}.json"
 
 
-def load_player(tag: str, api: Optional[CocApi] = None, ids: Optional[Callable[[], str]] = None,
-                cache_dir: Path = CACHE_DIR, now: Optional[datetime] = None) -> SourceResult:
+def load_player(tag: str, api: CocApi | None = None, ids: Callable[[], str] | None = None,
+                cache_dir: Path = CACHE_DIR, now: datetime | None = None) -> SourceResult:
     ids = ids or FactIds()
     now = now or utcnow()
     path = cache_path(tag, cache_dir)

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
 
 from pydantic import ValidationError
 
@@ -45,7 +44,7 @@ def facts_brief(facts: dict, limit: int = 160) -> str:
     return "\n".join(lines[:limit])
 
 
-def parse_claims(text: str, ids: RunIds, revision_of: Optional[dict] = None) -> list[Claim]:
+def parse_claims(text: str, ids: RunIds, revision_of: dict | None = None) -> list[Claim]:
     data = parse_json(text)
     if not isinstance(data, dict) or not isinstance(data.get("claims"), list) or not data["claims"]:
         raise ValueError('answer must be {"claims": [ ... ]} with at least one claim')
@@ -70,10 +69,9 @@ def parse_claims(text: str, ids: RunIds, revision_of: Optional[dict] = None) -> 
     return out
 
 
-def propose(facts: dict, llm: LLM, ids: RunIds, objections: Optional[list[dict]] = None,
-            previous: Optional[list[Claim]] = None) -> tuple[list[Claim], dict]:
+def propose(facts: dict, llm: LLM, ids: RunIds, objections: list[dict] | None = None,
+            previous: list[Claim] | None = None) -> tuple[list[Claim], dict]:
     user = "FACTS:\n" + facts_brief(facts)
-    revision_map = None
     if objections:
         prev = {c.id: c for c in previous or []}
         lines = [f"- {o['claim_id']} ({o['kind']}): {o['reason']}" for o in objections]

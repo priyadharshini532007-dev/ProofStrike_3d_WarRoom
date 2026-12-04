@@ -13,7 +13,7 @@ import argparse
 import json
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,7 +58,7 @@ def record(base_path: Path, out_dir: Path) -> Path:
     assert [e["seq"] for e in events] == list(range(1, len(events) + 1)), "seq has gaps"
     assert all(e["ledger_hash"] in hashes for e in events if e["ledger_hash"]), "event points at a missing ledger line"
     assert verify_chain(ledger.jsonl)["ok"]
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     doc = {"label": f"REPLAY of run {out.run_id}, recorded {now:%Y-%m-%d %H:%M} UTC", "recorded_at": now.isoformat(),
            "run_id": out.run_id, "detector": detector, "base": str(base_path.relative_to(ROOT)),
            "status": out.status, "tactician": out.tactician, "receipt_hash": out.receipt_hash,

@@ -1,6 +1,6 @@
 """tests_py/test_ledger.py - REQ-LED-001/002/003/005/006: storage, chain links, verify, tamper on a copy, receipts."""
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -10,7 +10,7 @@ from core.receipt import make_receipt, verify_receipt
 from core.schemas import Fact, Verdict
 from tools.tamper_demo import tamper
 
-T0 = datetime(2026, 12, 4, 15, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 4, 15, 0, tzinfo=UTC)
 
 
 def fact(i, value=90):

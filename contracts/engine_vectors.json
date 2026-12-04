@@ -1,0 +1,85 @@
+{
+  "_note": "Shared test vectors for the game engine: frontend/src/game/engine.test.ts (TypeScript, direct) and tests_py/test_engine.py (Python via sim/engine.mjs) must both reproduce them. Regenerate only on a deliberate rules change.",
+  "check_place": [
+    {
+      "base": "starter",
+      "kind": "cannon",
+      "x": 23,
+      "y": 23,
+      "ok": false
+    },
+    {
+      "base": "starter",
+      "kind": "cannon",
+      "x": 10,
+      "y": 10,
+      "ok": true
+    },
+    {
+      "base": "starter",
+      "kind": "cannon",
+      "x": 0,
+      "y": 0,
+      "ok": false
+    }
+  ],
+  "plan_base_hall2": {
+    "buildings": 80,
+    "best": {
+      "style": "ground",
+      "side": "north",
+      "stars": 3,
+      "pct": 100
+    },
+    "all": [
+      [
+        "ground",
+        "north",
+        3,
+        100
+      ],
+      [
+        "ground",
+        "east",
+        3,
+        100
+      ],
+      [
+        "ground",
+        "south",
+        3,
+        100
+      ],
+      [
+        "ground",
+        "west",
+        3,
+        100
+      ],
+      [
+        "air",
+        "north",
+        3,
+        100
+      ],
+      [
+        "air",
+        "east",
+        3,
+        100
+      ],
+      [
+        "air",
+        "south",
+        3,
+        100
+      ],
+      [
+        "air",
+        "west",
+        3,
+        100
+      ]
+    ]
+  }
+}

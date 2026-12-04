@@ -7,7 +7,7 @@ Used by: eval/ablation.py (per variant), eval/make_slide.py.
 """
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,7 +30,7 @@ def run(gate_on=True) -> dict:
     rules = load_rules.load()
     base, facts = load_base(rules=rules)
     planted = json.loads((ROOT / "eval" / "planted_claims.json").read_text())["claims"]
-    gate = Gate(facts, rules, RunIds(), image_hash=base["image_hash"], now=datetime(2026, 12, 4, 12, tzinfo=timezone.utc))
+    gate = Gate(facts, rules, RunIds(), image_hash=base["image_hash"], now=datetime(2026, 12, 4, 12, tzinfo=UTC))
     rows = []
     for i, p in enumerate(planted, 1):
         c = Claim(id=f"C-{i:03d}", agent="tactician", template=p["template"], args=p["args"], cites=p["cites"],

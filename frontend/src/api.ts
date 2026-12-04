@@ -29,9 +29,71 @@ export interface AgentProfileData {
   communication: { receives_from: string[]; sends_to: string[]; conflicts: string[]; collective_role: string };
   intelligence: { status: string; current: string[]; last_active: string | null; history: { run_id: string; seq: number; ts: string; type: string; text: string }[] };
   performance: Metric[];
+  workspace?: {
+    tools: { run_id: string; seq: number; ts: string; tool: string; ok: boolean; ms: number; summary: string; error?: string }[];
+    tool_stats: { tool: string; calls: number; median_ms: number; max_ms: number }[];
+    messages: { run_id: string; seq: number; ts: string; from: string; to: string; kind: string; text: string }[];
+    stages: { run_id: string; seq: number; ts: string; stage: number; name: string; status: string; detail: string }[];
+  };
 }
 
+export interface Profile { id: string; name: string; player_tag: string | null; created_at: string }
+export interface WorldSummary { id: string; name: string; role: "player" | "opponent"; source: string; updated_at: string; buildings: number; hall: number | null }
+export interface Cover { ground: Record<string, number>; air: Record<string, number>; weakest_ground: number; weakest_air: number }
+export interface WorldBuilding { id: string; kind: string; x: number; y: number; rot: number; level: number; readyAt: number }
+export interface WorldState extends WorldSummary { now: number; base: { buildings: WorldBuilding[]; gold: number; mana: number; dusk: number }; cover: Cover; limits: { housing: number; spellSpace: number }; note: string }
+export interface AttackRef { style: string; side: string; stars: number; pct: number }
+export interface PlaceExplanation {
+  verdict: "good" | "neutral" | "bad" | "invalid"; confidence: number | null; confidence_basis?: string; reason?: string; delta_pct?: number; delta_stars?: number;
+  opinions: Partial<Record<"scout" | "tactician" | "critic" | "reviewer" | "ledger", string>>;
+  explanation: { valid: boolean; reason?: string; kind?: string; name?: string; cost?: { res: string; amount: number; have: number; affordable: boolean }; before?: { cover: Cover; attack: { best: AttackRef | null } }; after?: { cover: Cover; attack: { best: AttackRef | null } };
+    alternatives?: { x: number; y: number; cover: Cover | null; attack: AttackRef | null }[]; note?: string };
+}
+export interface AttackResult {
+  ok: boolean; reason?: string; pick?: { style: string; side: string; predicted_pct: number; side_cover: number; housing: number; spell_space: number };
+  candidates?: { rank: number; style: string; side: string; predicted_pct: number; side_cover: number }[];
+  debate: { from: string; to: string; kind: string; text: string }[]; verification?: { result: string; reason: string };
+  simulation?: { stars: number; pct: number; time_s: number; log: { t: number; who: string; text: string }[]; note: string };
+  outcome?: { predicted_pct: number; actual_pct: number; abs_error: number; model_after: { n: number; mae: number | null } };
+  steps?: { troop?: string; spell?: string; px?: number; py?: number; at: number }[]; decision_hash: string; ledger_hash?: string;
+}
+export interface RunExplain {
+  run_id: string; verdict: string; recommendation: { style: string; side: string; predicted_pct: number; simulated: { stars: number; pct: number } | null } | null;
+  alternatives: { rank: number; style: string; side: string; predicted_pct: number }[]; opinions: Record<string, string>;
+  debate: { from: string; to: string; kind: string; text: string }[]; outcomes: { source: string; predicted_pct: number; actual_pct: number; abs_error: number }[];
+  calibration: { outcomes: number; within_10_points: number; confidence: number | null; basis: string }; note: string;
+}
+export interface KbCoverage { built: boolean; sourced: number; unknown: number; chapters: { id: string; title: string; topics: { topic: string; subject: string | null; rules: string[]; status: string }[] }[] }
+export interface KbLookup { subject: string; aspect: string; rule: string | null; status: string; value: unknown; unit: string | null; rule_id: string | null; min?: number;
+  sources: { url: string; read: string | null; says: string }[]; manual_refs: { id: string; title: string }[]; model: { name: string; range: number | null; targets: string | null; size: number; note: string } | null; reason?: string; note?: string }
+
+const post = (url: string, body?: unknown) =>
+  fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+
 export const api = {
+  // ---- local profiles and signed sessions (app/profiles.py). No passwords, no game login.
+  session: () => fetch("/api/session").then((r) => (r.status === 401 ? null : j<{ profile: Profile }>(r).then((b) => b.profile))),
+  profiles: () => fetch("/api/profiles").then((r) => j<{ profiles: Profile[] }>(r)).then((b) => b.profiles),
+  signIn: (body: { name?: string; player_tag?: string; profile_id?: string }) => post("/api/session", body).then((r) => j<{ profile: Profile }>(r)).then((b) => b.profile),
+  signOut: () => fetch("/api/session", { method: "DELETE" }).then((r) => j<unknown>(r)),
+  // ---- server-side worlds (game engine on the backend)
+  worlds: () => fetch("/api/worlds").then((r) => j<{ worlds: WorldSummary[] }>(r)).then((b) => b.worlds),
+  createWorld: (body: { name: string; role: "player" | "opponent"; source: "starter" | "plan" | "run"; hall?: number; style?: string; run_id?: string; th?: number }) =>
+    post("/api/worlds", body).then((r) => j<{ world: WorldSummary; note: string | null }>(r)),
+  world: (id: string) => fetch(`/api/worlds/${id}`).then((r) => j<WorldState>(r)),
+  explainPlace: (id: string, kind: string, x: number, y: number) => post(`/api/worlds/${id}/explain`, { kind, x, y }).then((r) => j<PlaceExplanation>(r)),
+  act: (id: string, action: { type: string; kind?: string; x?: number; y?: number; id?: string; rot?: number }) =>
+    post(`/api/worlds/${id}/actions`, action).then((r) => j<{ ok: boolean; reason?: string; rationale: PlaceExplanation | null; decision_hash: string | null; ledger_hash: string }>(r)),
+  attack: (attacker: string, defender: string) => post(`/api/worlds/${attacker}/attack/${defender}`).then((r) => j<AttackResult>(r)),
+  // ---- strategy, outcomes and explanations of analysis runs
+  explainRun: (runId: string) => fetch(`/api/runs/${runId}/explain`).then((r) => j<RunExplain>(r)),
+  reportOutcome: (runId: string, stars: number, pct: number, note: string) => post(`/api/runs/${runId}/outcome`, { stars, pct, note }).then((r) => j<unknown>(r)),
+  strategyModel: () => fetch("/api/strategy/model").then((r) => j<{ weights: number[]; n: number; mae: number | null; features: string[]; calibration: RunExplain["calibration"]; recent: { ts: string; source: string; style: string; side: string; predicted_pct: number; actual_pct: number; abs_error: number }[] }>(r)),
+  // ---- knowledge base (manual index + sourced Rules Pack)
+  kb: () => fetch("/api/kb").then((r) => j<{ source: { file: string; sha256: string; built_at: string; paragraphs: number }; rules_version: string; coverage: KbCoverage }>(r)),
+  kbLookup: (subject: string, aspect: string, th?: number) =>
+    fetch(`/api/kb/lookup?${new URLSearchParams({ subject, aspect, ...(th ? { th: String(th) } : {}) })}`).then((r) => j<KbLookup>(r)),
+
   /** One agent's profile: description of its code + live stats computed from recorded runs (app/agent_stats.py). */
   agent: (key: string) =>
     fetch("/api/agents").then((r) => j<{ runs: number; generated_at: string; agents: Record<string, Omit<AgentProfileData, "runs" | "generated_at">> }>(r))

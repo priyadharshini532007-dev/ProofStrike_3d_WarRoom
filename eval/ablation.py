@@ -12,7 +12,7 @@ Out:  eval/results/ablation.json: for each variant, planted false claims caught 
 """
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,7 +38,7 @@ def planted_for(variant):
         if variant in ("V0", "V1"):
             continue                                  # no code gate: a planted claim with valid ids is shown
         g = Gate(facts, rules, RunIds(), image_hash=base["image_hash"],
-                 now=datetime(2026, 12, 4, 12, tzinfo=timezone.utc), require_vote=(variant == "V3"))
+                 now=datetime(2026, 12, 4, 12, tzinfo=UTC), require_vote=(variant == "V3"))
         v = g.judge(c, "supported" if variant == "V3" else None)
         caught += v.result == "struck"
         held += v.result == "disputed"

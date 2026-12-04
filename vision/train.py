@@ -38,8 +38,6 @@ def main():
     problems = check()
     if problems:
         raise SystemExit("refusing to train: " + "; ".join(problems))
-    labels = ROOT / "data" / "labels"
-    classes = (labels / "classes.txt").read_text(encoding="utf-8").split()
     images = sorted((ROOT / "data" / "raw").glob("*.png")) + sorted((ROOT / "data" / "raw").glob("*.jpg"))
     if len(images) < 50:
         raise SystemExit(f"only {len(images)} labelled images; collect more first (target ~300)")

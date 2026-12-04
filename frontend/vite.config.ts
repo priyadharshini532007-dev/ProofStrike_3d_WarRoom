@@ -14,5 +14,36 @@ export default defineConfig({
     fs: { allow: [".."] }, // contracts/*.json are imported from the repo root
     proxy: { "/api": proxy },
   },
-  test: { environment: "node", include: ["src/**/*.test.ts"] },
+  build: {
+    // vendor code in its own long-cached chunks; the 3D engine is fetched only when the 3D room or the game is shown
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "vendor-motion", test: /node_modules[\/](framer-motion|motion-dom|motion-utils|gsap)/ },
+            { name: "vendor-react", test: /node_modules[\/](react|react-dom|scheduler)[\/]/ },
+            { name: "vendor-ajv", test: /node_modules[\/](ajv|ajv-formats|fast-deep-equal|fast-uri|json-schema-traverse)[\/]/ },
+          ],
+        },
+      },
+    },
+  },
+  test: {
+    environment: "node",                        // component tests opt in with a "// @vitest-environment jsdom" line
+    include: ["src/**/*.test.{ts,tsx}"],
+    testTimeout: 30000,
+    setupFiles: ["src/test/setup.ts"],
+    coverage: {
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/**/*.test.{ts,tsx}", "src/test/**", "src/events/types.ts",
+        // WebGL scenes: need a GPU context that a test runner does not have; checked in the browser instead
+        "src/three/WarRoom.tsx", "src/game/GameScene.tsx",
+        // bootstrap shims: mount the app / host the planner in a Web Worker; their logic lives in tested modules
+        "src/main.tsx", "src/game/planWorker.ts",
+      ],
+      // the build fails if line coverage drops below 98 %
+      thresholds: { lines: 98 },
+    },
+  },
 });

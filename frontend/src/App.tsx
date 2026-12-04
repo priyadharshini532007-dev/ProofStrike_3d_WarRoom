@@ -8,6 +8,8 @@
  *            selected agent's live work, the reasoning feed, then the report (claims, map, evidence, receipt, your
  *            approve / reject decision written to the ledger, ordinary-AI comparison).
  *   game     #/game: click the island on the cover - the camera dives in and the strategy game opens (frontend only).
+ *   worlds   #/worlds: the same game engine on the server - player and opponent worlds, split screen, explained actions.
+ *   kb       #/kb: the knowledge base built from the manual (sourced rules or "unknown").
  * Source badge is always visible: LIVE, "REPLAY of run <id>, recorded <time>", or DEV FIXTURE.
  */
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
@@ -23,12 +25,18 @@ import {
 import { Dock } from "./ui/Dock";
 import { AgentHolo, AgentCards } from "./ui/AgentHolo";
 import { AgentProfile } from "./ui/AgentProfile";
+import { PipelinePanel } from "./ui/PipelinePanel";
+import { ProfileChip, ProfileDialog } from "./ui/ProfileChip";
 import { ROLES } from "./ui/roles";
 import type { AgentKey } from "./events/types";
 import { useUi } from "./state/ui";
+import { AGENT_COLOR } from "./three/colors";
+import { Notice } from "./ui/a11y";
 
 const WarRoom = lazy(() => import("./three/WarRoom"));
 const GamePage = lazy(() => import("./game/GamePage"));
+const WorldsPage = lazy(() => import("./worlds/WorldsPage"));
+const KnowledgePage = lazy(() => import("./ui/KnowledgePage"));
 const DISCLAIMER = "This material is unofficial and is not endorsed by Supercell.";
 
 function hasWebGL2(): boolean {
@@ -54,6 +62,10 @@ class GlbBoundary extends Component<{ onError: (e: Error) => void; children: Rea
   }
 }
 
+type View = "home" | "run" | "game" | "worlds" | "kb";
+const runHash = () => (location.hash.startsWith("#/run/") ? location.hash.slice(6) : null);
+const hashView = (): View => (runHash() ? "run" : location.hash === "#/game" ? "game" : location.hash === "#/worlds" ? "worlds" : location.hash === "#/kb" ? "kb" : "home");
+
 interface ReplayIndexItem { file: string; run_id: string | null; label: string; recorded_at: string | null }
 
 export default function App() {
@@ -74,8 +86,10 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [pickedRole, setPickedRole] = useState<AgentKey | null>(null);
   // two pages: "home" (the room + upload console) and "run" (#/run/<id>: the agents at work, then the report)
-  const runHash = () => (location.hash.startsWith("#/run/") ? location.hash.slice(6) : null);
-  const [view, setView] = useState<"home" | "run" | "game">(runHash() ? "run" : location.hash === "#/game" ? "game" : "home");
+  const [view, setView] = useState<View>(hashView);
+  // the 3D room is loaded only once the home page has been shown: opening #/worlds or #/kb directly never downloads it
+  const [roomWanted, setRoomWanted] = useState(view === "home");
+  useEffect(() => { if (view === "home") setRoomWanted(true); }, [view]);
   const inspect = useUi((u) => u.inspect);
   const setInspect = useUi((u) => u.setInspect);
   const live = useRef<LiveSource | null>(null);
@@ -156,10 +170,9 @@ export default function App() {
 
   useEffect(() => {
     const onHash = () => {
-      const id = runHash();
-      if (id) setView("run");
-      else if (location.hash === "#/game") setView("game");
-      else goHome();
+      const v = hashView();
+      if (v === "home") goHome();
+      else setView(v);
     };
     window.addEventListener("hashchange", onHash);
     window.addEventListener("popstate", onHash);
@@ -183,6 +196,7 @@ export default function App() {
 
   const onRun = view === "run";
   const onGame = view === "game";
+  const onPage = view === "worlds" || view === "kb";
   const enterGame = useCallback(() => { setPickedRole(null); location.hash = "#/game"; }, []);
   const running = state.run.status === "running";
   const reviewDone = state.run.status === "finished" || state.run.status === "error";
@@ -200,17 +214,18 @@ export default function App() {
    * It stays mounted (hidden, render loop paused) while the analysis page is open, so the room comes back exactly as
    * it was and its graphics context is never torn down. */
   const cover = (
-      <div className={`cover${pickedRole ? " focused" : ""}`} style={onRun || onGame ? { display: "none" } : undefined}>
+    <>
+      <div className={`cover${pickedRole ? " focused" : ""}`} style={onRun || onGame || onPage ? { display: "none" } : undefined}>
         {mode2d ? (
           <div className="cover-2d">
             <p className="hint">2D view: {mode2d}. <button onClick={() => setMode2d(null)}>Try 3D again</button></p>
           </div>
-        ) : (
+        ) : !roomWanted ? null : (
           <GlbBoundary onError={(e) => setMode2d(`the 3D models failed to load (${e.message})`)}>
-            <Suspense fallback={<div className="loading">Loading the war room…</div>}>
+            <Suspense fallback={<div className="loading" role="status">Loading the war room…</div>}>
               {/* the cover room never shows run data: it always gets the idle state, so analysis cannot disturb it */}
               {/* clicking an agent flies the camera to its station, highlights it and dims the rest; click it again to return */}
-              <WarRoom state={COVER_STATE} selected={null} focus={pickedRole} spotlight={pickedRole} quality={quality} paused={onRun || onGame}
+              <WarRoom state={COVER_STATE} selected={null} focus={pickedRole} spotlight={pickedRole} quality={quality} paused={onRun || onGame || onPage}
                 onPickAgent={(a) => setPickedRole((cur) => (cur === a ? null : a))} onEnterIsland={enterGame}
                 onLowFps={() => setLowFps(true)}
                 onContextLost={() => setMode2d("the graphics card dropped the 3D view (often because a local AI model is using it)")} />
@@ -218,15 +233,25 @@ export default function App() {
           </GlbBoundary>
         )}
         <div className={`cover-dim${pickedRole ? " on" : ""}`} />
+        <nav className="cover-top" aria-label="Pages and profile"><a href="#/worlds">Simulation worlds</a><a href="#/kb">Knowledge base</a><ProfileChip /></nav>
+        {/* the same agents as the 3D stations, as buttons: works with keyboard and screen readers and on narrow screens */}
+        <nav className="cover-agents" aria-label="Agents">
+          {(Object.keys(ROLES) as AgentKey[]).map((a) => (
+            <button key={a} aria-pressed={pickedRole === a} className={pickedRole === a ? "on" : ""} style={{ ["--accent" as string]: AGENT_COLOR[a] }}
+              onClick={() => setPickedRole((cur) => (cur === a ? null : a))}>{ROLES[a].name}</button>
+          ))}
+        </nav>
         <AgentProfile agent={pickedRole} onClose={() => setPickedRole(null)} />
         {lowFps && !mode2d && (
           <div className="cover-note">3D running slowly. <button onClick={() => { setQuality("low"); setLowFps(false); }}>Lower quality</button></div>
         )}
-        {toast && <div className="cover-note bad" onClick={() => setToast(null)}>{toast} (click to dismiss)</div>}
+        {toast && <Notice className="cover-note" tone="bad" onClose={() => setToast(null)}>{toast}</Notice>}
         <Dock onStarted={(id, url) => followLive(id, url || null)} onOpenRun={(id) => followLive(id, null)} busy={busy} health={health} needTaps={needTaps}
           replays={replays} onReplay={playReplay} />
         <footer className="cover-foot">{DISCLAIMER}</footer>
       </div>
+      <ProfileDialog />
+    </>
   );
   if (onGame)
     return (
@@ -234,6 +259,15 @@ export default function App() {
         {cover}
         <Suspense fallback={<div className="loading">Landing on the island…</div>}>
           <GamePage onExit={() => goHome(true)} />
+        </Suspense>
+      </>
+    );
+  if (onPage)
+    return (
+      <>
+        {cover}
+        <Suspense fallback={<div className="loading">Loading…</div>}>
+          {view === "worlds" ? <WorldsPage onExit={() => goHome(true)} /> : <KnowledgePage onExit={() => goHome(true)} />}
         </Suspense>
       </>
     );
@@ -258,7 +292,7 @@ export default function App() {
         </div>
       </header>
       <ConnectionBanner state={state} />
-      {toast && <div className="banner bad" onClick={() => setToast(null)}>{toast} (click to dismiss)</div>}
+      {toast && <Notice tone="bad" onClose={() => setToast(null)}>{toast}</Notice>}
       {needTaps && (
         <div className="banner warn">
           ARCHER could not find the grid by itself. <button className="primary" onClick={() => goHome(true)}>Go back and tap the grid corners</button>
@@ -277,6 +311,8 @@ export default function App() {
         </div>
         <LiveFeed feed={state.feed} onSelect={setSelected} />
       </section>
+
+      <PipelinePanel state={state} live={isLive} />
 
       {reviewDone && (
         <section className="report">

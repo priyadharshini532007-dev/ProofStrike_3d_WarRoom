@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 from agents.llm import LLM, LLMUnavailable, parse_json
 
@@ -23,9 +22,9 @@ SYSTEM = (Path(__file__).resolve().parent.parent / "agents" / "prompts" / "visio
 @dataclass
 class CrossCheck:
     ran: bool
-    model: Optional[str] = None
+    model: str | None = None
     results: dict[int, dict] = field(default_factory=dict)
-    error: Optional[str] = None
+    error: str | None = None
 
 
 def crosscheck(image_bytes: bytes, dets: list[dict], classes: list[str], llm: LLM) -> CrossCheck:

@@ -18,8 +18,8 @@ inlier share x snap quality (0..1). Below FIT_MIN the Scout asks the player for 
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, Optional
 
 import numpy as np
 
@@ -68,7 +68,7 @@ def two_tap(top_corner: tuple[float, float], right_corner: tuple[float, float]) 
     return GridFit(origin=top_corner, u=(ux, uy), v=(-ux, uy), score=1.0, method="two_tap")
 
 
-def auto_fit(dets: list[dict], sizes: dict[str, int], ratio: float = ISO_RATIO) -> Optional[GridFit]:
+def auto_fit(dets: list[dict], sizes: dict[str, int], ratio: float = ISO_RATIO) -> GridFit | None:
     usable = [d for d in dets if sizes.get(d["cls"]) and d.get("box_px")]
     if len(usable) < 3:
         return None

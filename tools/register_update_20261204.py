@@ -94,5 +94,6 @@ if not any(b["id"] == "BLK-006" for b in r["blockers"]):
                           "needs": "A person checks each value in game or on the wiki, fills in 'read', sets confirmed",
                           "status": "open"})
 p.write_text(json.dumps(r, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-from collections import Counter
+from collections import Counter  # noqa: E402 - one-off script, path set up above
+
 print(Counter(x["status"] for x in r["requirements"]))

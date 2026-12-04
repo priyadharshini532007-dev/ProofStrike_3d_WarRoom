@@ -12,7 +12,7 @@ from tests_py.fixtures import base_facts
 def test_free_text_rejected():
     with pytest.raises(ValueError):
         T.parse_claims('{"claims": [{"template": "target_order", "args": {}, "cites": [], "text": "go"}]}', RunIds())
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         T.parse_claims("Attack from the left with dragons!", RunIds())
     with pytest.raises(ValueError):
         T.parse_claims('{"claims": [{"template": "count", "args": {"cls": "x"}, "cites": []}]}', RunIds())

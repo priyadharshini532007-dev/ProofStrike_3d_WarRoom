@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 import imageio_ffmpeg
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 V = ROOT / "art" / "video"
@@ -260,12 +260,11 @@ def seg_fly():
     n = len(list((V / "fly").glob("fly_*.png")))
     wav, alen = voice_len("10_fly")
     secs = max(n / 24, alen + 1.0)
-    hold = max(0.0, secs - n / 24)
     subprocess.run([FF, "-y", "-loglevel", "error", "-framerate", "24", "-i", str(V / "fly" / "fly_%04d.png"),
                     "-i", str(wav), "-vf",
                     f"setpts={secs * 24 / n:.4f}*PTS,fps=24,scale={W}:{H}:flags=lanczos,format=yuv420p,"
                     f"fade=in:0:8,"
-                    f"drawtext=text='3D war room flythrough':fontfile='C\:/Windows/Fonts/seguisb.ttf':fontsize=30:"
+                    rf"drawtext=text='3D war room flythrough':fontfile='C\:/Windows/Fonts/seguisb.ttf':fontsize=30:"
                     f"fontcolor=white:x=40:y=h-60:box=1:boxcolor=black@0.5:boxborderw=10",
                     "-af", f"adelay=300|300,apad,atrim=0:{secs}", "-c:v", "libx264", "-preset", "veryfast",
                     "-crf", "20", *AUDIO, "-t", f"{secs:.2f}", str(out)], check=True)

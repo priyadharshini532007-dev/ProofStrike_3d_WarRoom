@@ -11,6 +11,7 @@ import { BATTLE_SECS, BUILDINGS, DEF, HEROES, SIEGES, SPELL, SPELLS, TROOP, TROO
 import { LAYOUTS } from "./layouts";
 import { armyHousing, armyLimits, armySpellSpace, builders, capacity, count, destruction, hallLevel, isReady, stars, upgradeCost, upgradeRes } from "./sim";
 import { labLevel, researchCost, useGame } from "./store";
+import { pressable } from "../ui/a11y";
 
 const AGENT_NAME: Record<string, string> = {
   scout: "ARCHER", tactician: "GRAND WARDEN", critic: "GUARDIAN", reviewer: "SENTINEL", ledger: "MINER",
@@ -346,7 +347,7 @@ function AgentLog() {
   if (!log.length || (!battle && !planning && viewing === "player")) return null;
   return (
     <div className={`glog${open ? "" : " shut"}`}>
-      <div className="glog-head" onClick={() => setOpen(!open)}>GAME PLANNER LOG <span>{open ? "–" : "+"}</span></div>
+      <button className="glog-head" onClick={() => setOpen(!open)} aria-expanded={open}>GAME PLANNER LOG <span aria-hidden="true">{open ? "–" : "+"}</span></button>
       {open && <div className="glog-note">Computed in your browser by the game's own planner and battle engine, written in the agents' roles. Not the backend agents, not in the Proof Ledger.</div>}
       {open && (
         <div className="glog-lines">
@@ -368,11 +369,11 @@ function LastResult() {
   if (!r || battle || hidden === r) return null;
   const you = r.attacker === "player";
   return (
-    <div className="glast" onClick={() => setHidden(r)}>
+    <div className="glast" {...pressable(() => setHidden(r), "Dismiss the last battle result")} role="status">
       <b>{you ? "Attack" : "Defence"}: {r.stars}★ {r.pct}%</b>
       <span>{you ? `+${fmt(r.loot.gold)} gold, +${fmt(r.loot.mana)} mana${r.loot.dusk ? `, +${fmt(r.loot.dusk)} dusk` : ""}` : `lost ${fmt(r.loot.gold)} gold, ${fmt(r.loot.mana)} mana`} · trophies {r.trophies >= 0 ? "+" : ""}{r.trophies}</span>
       {r.predicted && <span>Ledger: predicted {r.predicted.stars}★ {r.predicted.pct}%</span>}
-      <small>click to dismiss</small>
+      <small>click or press Enter to dismiss</small>
     </div>
   );
 }

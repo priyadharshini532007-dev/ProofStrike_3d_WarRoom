@@ -12,7 +12,7 @@ import argparse
 import json
 import random
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,7 +40,7 @@ def collect(llm, bases):
             claims, _ = T.propose(facts, llm, ids)
         except T.TacticianFailed:
             claims = []
-        gate = Gate(facts, rules, ids, image_hash=base["image_hash"], now=datetime(2026, 12, 4, 12, tzinfo=timezone.utc),
+        gate = Gate(facts, rules, ids, image_hash=base["image_hash"], now=datetime(2026, 12, 4, 12, tzinfo=UTC),
                     require_vote=False)
         for c in claims:
             v = gate.judge(c, None)

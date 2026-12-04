@@ -1,6 +1,12 @@
 """
 agents/loop.py - the fixed-order state machine: Scout -> Tactician -> Critic -> (one revision) -> Reviewer -> Ledger
-(M7: REQ-LOOP-001/002/003, REQ-TAC-004).
+(M7: REQ-LOOP-001/002/003, REQ-TAC-004), run as the master prompt's 10-stage decision pipeline (REQ-MP-018):
+  1 perception (Scout, + video tracks)   2 state reconstruction (facts -> game-model base)   3 knowledge retrieval (KB)
+  4 agent analysis (tasks; Tactician claims)   5 strategy generation (8 candidates, estimator)   6 agent debate
+  (Critic objections + one revision; GUARDIAN challenges the proposed attack)   7 decision verification (Reviewer
+  verdicts; SENTINEL checks the attack fits)   8 simulation (game engine)   9 outcome evaluation (predicted vs
+  simulated)   10 improvement (estimator update stored). Every stage is a pipeline.stage event; agents talk with
+  agent.message events and every tool they call is an agent.tool event, all written to the ledger first.
 
 In:   RunInputs (screenshot bytes, detector output + model name, enemy Town Hall level, account facts, optional taps),
       an EventBus (app/events.py), the Rules Pack, an LLM (or None = no model available).
@@ -21,12 +27,12 @@ from __future__ import annotations
 import time
 import traceback
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from agents import critic as CRIT
 from agents import reviewer as REV
 from agents import scout as SC
+from agents import strategy as ST
 from agents import tactician as TAC
 from agents.llm import LLM
 from core.canonical import hash_record, sha256_hex
@@ -35,6 +41,47 @@ from core.ids import RunIds
 from core.receipt import make_receipt
 from core.schemas import Fact
 from rules.load_rules import RulesPack, record_rules
+from sim import engine as ENGINE
+
+STAGE_NAMES = {1: "perception", 2: "state_reconstruction", 3: "knowledge_retrieval", 4: "agent_analysis",
+               5: "strategy_generation", 6: "agent_debate", 7: "decision_verification", 8: "simulation",
+               9: "outcome_evaluation", 10: "improvement"}
+STAGE_AGENT = {1: "scout", 2: "scout", 3: "scout", 4: "tactician", 5: "tactician", 6: "critic", 7: "reviewer",
+               8: "critic", 9: "ledger", 10: "ledger"}
+
+
+class Trace:
+    """Emits the pipeline's stage, message and tool events (each written to the ledger first)."""
+
+    def __init__(self, bus, run_id):
+        self.bus, self.run_id = bus, run_id
+
+    def stage(self, n: int, status: str, detail: str, data: dict | None = None):
+        p = {"stage": n, "name": STAGE_NAMES[n], "status": status, "detail": detail[:600], "agent": STAGE_AGENT[n]}
+        if data is not None:
+            p["data"] = data
+        self.bus.emit(self.run_id, "pipeline.stage", STAGE_AGENT[n], p, record=("stage", p, None))
+
+    def msg(self, frm: str, to: str, kind: str, text: str, refs: list | None = None):
+        p = {"from": frm, "to": to, "kind": kind, "text": text[:600], "refs": refs or []}
+        self.bus.emit(self.run_id, "agent.message", frm if frm in AGENT_KEYS else "system", p, record=("message", p, None))
+
+    def tool(self, agent: str, name: str, fn, summary=lambda r: "ok"):
+        t = time.monotonic()
+        try:
+            r = fn()
+        except Exception as exc:
+            ms = int((time.monotonic() - t) * 1000)
+            p = {"agent": agent, "tool": name, "ok": False, "ms": ms, "summary": f"{exc.__class__.__name__}: {exc}"[:300]}
+            self.bus.emit(self.run_id, "agent.tool", agent, p, record=("tool", p, None))
+            raise
+        ms = int((time.monotonic() - t) * 1000)
+        p = {"agent": agent, "tool": name, "ok": True, "ms": ms, "summary": str(summary(r))[:300]}
+        self.bus.emit(self.run_id, "agent.tool", agent, p, record=("tool", p, None))
+        return r
+
+
+AGENT_KEYS = ("scout", "tactician", "critic", "reviewer", "ledger")
 
 
 @dataclass
@@ -44,22 +91,24 @@ class RunInputs:
     detector_name: str
     th_level: int
     account_facts: list[Fact] = field(default_factory=list)
-    taps: Optional[tuple] = None
+    taps: tuple | None = None
     mode: str = "live"
-    source: Optional[dict] = None        # e.g. vision/video.py provenance when the image is a frame from a video
+    source: dict | None = None        # e.g. vision/video.py provenance when the image is a frame from a video
+    tracks: dict | None = None        # vision/track.py result when the input was a video
 
 
 @dataclass
 class RunOutcome:
     run_id: str
     status: str                          # finished | error
-    receipt_hash: Optional[str] = None
+    receipt_hash: str | None = None
     verdicts: dict = field(default_factory=dict)
     wording: dict = field(default_factory=dict)
     claims: list = field(default_factory=list)
     objections: list = field(default_factory=list)
-    error: Optional[str] = None
+    error: str | None = None
     tactician: dict = field(default_factory=dict)
+    strategy: dict = field(default_factory=dict)
 
 
 def fact_view(ledger, ids: list[str]) -> dict:
@@ -71,7 +120,7 @@ def fact_view(ledger, ids: list[str]) -> dict:
     return out
 
 
-def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: Optional[LLM], *, run_id: Optional[str] = None,
+def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, run_id: str | None = None,
                  use_verifier: bool = True, use_critic: bool = True, crosscheck=None,
                  require_vote: bool = True) -> RunOutcome:
     ledger = bus.ledger
@@ -100,23 +149,101 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: Optional[LLM], *
                  {"count": len(fids) + len(rules.facts), "kinds": sorted({"rule"} | ({"account"} if fids else set()))},
                  record=("run", {"facts_recorded": fids, "rules": sorted(rules.facts)}, None))
 
-        # 1. Scout
+        tr = Trace(bus, run_id)
+
+        # Stage 1 - perception: Scout (+ the video's multi-frame tracks)
         agent = "scout"
-        scout = SC.run_scout(bus, run_id, inputs.image_bytes, inputs.detections, inputs.detector_name, rules,
-                             inputs.th_level, ids, taps=inputs.taps, crosscheck=crosscheck)
+        scout = tr.tool("scout", "agents/scout.py: redaction check, grid fit, detections -> facts",
+                        lambda: SC.run_scout(bus, run_id, inputs.image_bytes, inputs.detections, inputs.detector_name,
+                                             rules, inputs.th_level, ids, taps=inputs.taps, crosscheck=crosscheck),
+                        lambda r: f"{len(r.facts)} facts")
+        if inputs.tracks:
+            tp = {k: inputs.tracks[k] for k in ("method", "frames", "summary")}
+            tp["tracks"] = [{k: t[k] for k in ("track_id", "cls", "status", "frames_seen", "frames_total", "mean_conf")}
+                            for t in inputs.tracks["tracks"][:200]]
+            bus.emit(run_id, "scout.tracks", "scout", tp, record=("tracks", inputs.tracks, None))
+        by_status = {}
+        for f in scout.facts:
+            by_status[f.status] = by_status.get(f.status, 0) + 1
+        tr.stage(1, "done", f"{len(scout.facts)} buildings: {by_status.get('accepted', 0)} visible, "
+                 f"{by_status.get('confirm', 0)} uncertain (confirm), {by_status.get('unknown', 0)} unidentified"
+                 + (f"; video tracks: {inputs.tracks['summary']}" if inputs.tracks else ""),
+                 {"facts": by_status, **({"tracks": inputs.tracks["summary"]} if inputs.tracks else {})})
         facts = fact_view(ledger, fids + [f.id for f in scout.facts] + sorted(rules.facts))
         gate = Gate(facts, rules, ids, image_hash=scout.image_hash, require_vote=require_vote)
 
-        # 2. Tactician
+        # Stage 2 - state reconstruction: facts on the 44x44 grid -> the game model's base
+        world = None
+        b_facts = [ledger.fact(f.id) for f in scout.facts]
+        if ENGINE.available():
+            try:
+                world = tr.tool("scout", "sim/engine.py from_facts (game model)",
+                                lambda: ST.base_from_facts([f for f in b_facts if f], inputs.th_level),
+                                lambda r: f"{len(r['mapped'])} mapped, {len(r['skipped'])} skipped")
+                tr.stage(2, "done", f"World state: {len(world['mapped'])} buildings placed in the game model "
+                         f"(hall level {world['hall']}), {len(world['skipped'])} not placed. {world['note']}",
+                         {"hall": world["hall"], "mapped": len(world["mapped"]), "skipped": world["skipped"][:30]})
+            except ENGINE.EngineError as exc:
+                tr.stage(2, "failed", f"game engine error: {exc}")
+        else:
+            tr.stage(2, "skipped", "game engine not available (Node.js or sim/engine.mjs missing)")
+
+        # Stage 3 - knowledge retrieval: the rules each detected class needs, from the knowledge base
+        from kb.knowledge import KnowledgeBase
+        kbase = KnowledgeBase(rules)
+        classes = sorted({(ledger.fact(f.id) or {}).get("subject") for f in scout.facts} - {None})
+        looked = tr.tool("scout", "kb/knowledge.py lookup (range, targets, max count)",
+                         lambda: {c: [kbase.lookup(c, a, inputs.th_level) for a in ("range", "targets", "max count")]
+                                  for c in classes},
+                         lambda r: f"{len(r)} classes")
+        used = sorted({x["rule_id"] for v in looked.values() for x in v if x["rule_id"] and x["status"] != "unknown"})
+        unknown = sorted({f"{c}.{x['rule']}" for c, v in looked.items() for x in v if x["status"] == "unknown"})
+        tr.stage(3, "done", f"{len(used)} sourced rules retrieved; {len(unknown)} unknown (not guessed)",
+                 {"rules": used, "unknown": unknown[:40]})
+
+        # Stage 4 - agent analysis: tasks to the agents, the Tactician's typed claims
+        tr.msg("system", "scout", "task", "Read the screenshot: detect, place on the grid, flag uncertainty.")
+        tr.msg("scout", "tactician", "observation",
+               f"{len(scout.facts)} facts ready ({by_status.get('accepted', 0)} accepted); "
+               f"{len(classes)} building classes.", [f.id for f in scout.facts][:20])
+        tr.msg("system", "tactician", "task", "Propose typed, cited claims and attack candidates.")
         agent = "tactician"
         claims, meta = _tactician(bus, run_id, facts, llm, ids)
         out.tactician = meta
+        tr.stage(4, "done" if claims else ("skipped" if meta.get("failed_safely") else "done"),
+                 f"{len(claims)} typed claims" + (f"; Tactician: {meta['failed_safely']}" if meta.get("failed_safely") else ""))
 
-        # 3. Critic (+ one revision on evidence)
+        # Stage 5 - strategy generation: 8 candidate attacks ranked by the learned estimator
+        est = ST.Estimator(ledger.db)
+        cands, limits, pick = [], None, None
+        if world:
+            try:
+                cands, limits = tr.tool("tactician", "sim/engine.py candidate_features + estimator",
+                                        lambda: ST.generate(world["base"], world["hall"], est),
+                                        lambda r: f"{len(r[0])} candidates")
+                bus.emit(run_id, "strategy.candidates", "tactician",
+                         {"note": world["note"], "mapping": {"hall": world["hall"], "mapped": len(world["mapped"]),
+                                                             "skipped": len(world["skipped"])},
+                          "candidates": [{k: c[k] for k in ("rank", "style", "side", "predicted_pct", "side_cover",
+                                                            "mean_cover", "defences", "housing", "spell_space")}
+                                         for c in cands],
+                          "model": est.state()},
+                         record=("strategy", {"candidates": [{k: c[k] for k in ("rank", "style", "side", "predicted_pct")}
+                                                             for c in cands], "model": est.state()}, None))
+                tr.stage(5, "done", f"{len(cands)} candidates; best predicted: {cands[0]['style']} from the "
+                         f"{cands[0]['side']} at {cands[0]['predicted_pct']}%" if cands else "no army can be fielded")
+            except ENGINE.EngineError as exc:
+                tr.stage(5, "failed", f"game engine error: {exc}")
+        else:
+            tr.stage(5, "skipped", "no world state (stage 2)")
+
+        # Stage 6 - agent debate: Critic objections on claims (+ one revision) and GUARDIAN on the attack
         agent = "critic"
         objections = []
         if use_critic and claims:
             objections = CRIT.run_critic(bus, run_id, claims, gate, facts, rules)
+            for o in objections:
+                tr.msg("critic", "tactician", "challenge", f"{o['claim_id']}: {o['reason']}", [o["claim_id"]])
             evidence = [o for o in objections if o["kind"] in ("rule_check", "path_trace")]
             if evidence:
                 agent = "tactician"
@@ -124,15 +251,77 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: Optional[LLM], *
                 if revised:
                     out.tactician["revision"] = meta2
                     claims = claims + revised
+                    for c in revised:
+                        tr.msg("tactician", "critic", "revision",
+                               f"{c.id} revises {c.revision_of}" if c.revision_of else f"{c.id}: new claim in the revision", [c.id])
                     agent = "critic"
                     objections += CRIT.run_critic(bus, run_id, revised, gate, facts, rules)
         out.claims, out.objections = claims, objections
+        if cands:
+            pick, dmsgs = ST.debate(cands)
+            for m in dmsgs:
+                tr.msg(m["from"], m["to"], m["kind"], m["text"])
+        tr.stage(6, "done", f"{len(objections)} objections on claims; attack debate: "
+                 + (f"{pick['style']} from the {pick['side']}" if pick else "no candidate"))
 
-        # 4. Chief Reviewer
+        # Stage 7 - decision verification: claim verdicts (Reviewer) + the attack's fit (SENTINEL)
         agent = "reviewer"
         verdicts, wording, _ = REV.run_reviewer(bus, run_id, scout.claims + claims, facts, gate, llm,
                                                 meta.get("provider"), use_verifier=use_verifier)
         out.verdicts, out.wording = verdicts, wording
+        for v in verdicts.values():
+            tr.msg("reviewer", "tactician", "approval" if v.result == "accepted" else "rejection",
+                   f"{v.claim} {v.result}: {v.reason}", [v.claim])
+        decision = None
+        if pick:
+            decision = ST.verify(pick, limits)
+            if decision["result"] == "rejected":
+                for alt in cands:
+                    d2 = ST.verify(alt, limits)
+                    if d2["result"] == "approved":
+                        pick, decision = alt, d2
+                        break
+            dp = {"style": pick["style"], "side": pick["side"], "predicted_pct": pick["predicted_pct"],
+                  "result": decision["result"], "reason": decision["reason"], "checks": decision["checks"]}
+            feat = {k: pick[k] for k in ("style", "side", "side_cover", "mean_cover", "defences", "housing", "spell_space")}
+            bus.emit(run_id, "strategy.decision", "reviewer", dp, record=("strategy", {"decision": dp, "pick": feat}, None))
+            tr.msg("reviewer", "critic", "approval" if decision["result"] == "approved" else "rejection",
+                   f"Attack {pick['style']} from the {pick['side']}: {decision['reason']}")
+        tr.stage(7, "done", f"{len(verdicts)} claim verdicts; attack "
+                 + (decision["result"] if decision else "not verified (no candidate)"))
+
+        # Stage 8 - simulation: the approved attack in the game engine
+        sim = None
+        if pick and decision and decision["result"] == "approved":
+            agent = "critic"
+            try:
+                sim = tr.tool("critic", "sim/engine.py simulate (battle engine)", lambda: ST.simulate(world["base"], pick),
+                              lambda r: f"{r['stars']} stars {r['pct']}%")
+                sp = {"style": pick["style"], "side": pick["side"], "stars": sim["stars"], "pct": sim["pct"],
+                      "time_s": sim["time_s"], "note": sim["note"]}
+                bus.emit(run_id, "simulation.result", "critic", sp, record=("simulation", sp, None))
+                tr.stage(8, "done", f"simulated: {sim['stars']} stars, {sim['pct']}% in {sim['time_s']} s (game model)")
+            except ENGINE.EngineError as exc:
+                tr.stage(8, "failed", f"game engine error: {exc}")
+        else:
+            tr.stage(8, "skipped", "no approved attack to simulate")
+
+        # Stages 9 + 10 - outcome evaluation and improvement
+        agent = "ledger"
+        if sim:
+            o = est.learn(pick, sim["pct"], sim["stars"], run_id=run_id, source="simulation")
+            op = {"source": "simulation", "predicted_pct": o["predicted_pct"], "actual_pct": o["actual_pct"],
+                  "actual_stars": sim["stars"], "abs_error": o["abs_error"],
+                  "model": {"before": o["model_before"], "after": o["model_after"], "prediction_now": o["prediction_now"]},
+                  "note": "actual = the game-model simulation; real battle results can be reported via the API"}
+            bus.emit(run_id, "outcome.recorded", "ledger", op, record=("outcome", op, None))
+            out.strategy = {"pick": {k: pick[k] for k in ("style", "side", "predicted_pct")}, "simulation": sim, "outcome": op}
+            tr.stage(9, "done", f"predicted {o['predicted_pct']}% vs simulated {o['actual_pct']}%: error {o['abs_error']} points")
+            tr.stage(10, "done", f"estimator updated: {o['model_before']['n']} -> {o['model_after']['n']} outcomes, "
+                     f"mean error {o['model_after']['mae']} points; this attack would now be predicted at {o['prediction_now']}%")
+        else:
+            tr.stage(9, "skipped", "nothing simulated")
+            tr.stage(10, "skipped", "nothing to learn from")
 
         # 5. Proof Ledger
         agent = "ledger"
@@ -164,7 +353,7 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: Optional[LLM], *
              record=("run", {"finished": out.status, "receipt_hash": out.receipt_hash}, run_id),
              announce=False)                   # run.finished is always the last event of a run
     ledger.upsert_run(run_id, status=out.status, receipt_hash=out.receipt_hash,
-                      finished_at=datetime.now(timezone.utc).isoformat())
+                      finished_at=datetime.now(UTC).isoformat())
     return out
 
 

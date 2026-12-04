@@ -30,3 +30,7 @@ data/hf_yolo/
 models/*.pt
 runs/
 eval/results/detector_pred/
+store/session.key
+frontend/coverage/
+coverage.xml
+.coverage

@@ -1,0 +1,12 @@
+# ruff.toml - Python lint for Proofstrike. Errors (F), style (E/W), imports (I), likely bugs (B), modern syntax (UP).
+line-length = 140
+target-version = "py313"
+extend-exclude = ["data", "store", "models", "art", "frontend", "blender", ".venv"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "E731", "B008"]   # long lines (data tables), lambda assignment, FastAPI Depends() defaults
+extend-ignore = ["E741", "B905", "E702"]   # short names like l/x in geometry, zip() over equal-length lists, one-line pairs
+
+[lint.per-file-ignores]
+"tests_py/*" = ["F811"]                    # pytest fixtures are imported and then requested by name

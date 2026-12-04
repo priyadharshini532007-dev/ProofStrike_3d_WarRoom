@@ -13,6 +13,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type RunRow } from "../api";
+import { useSession } from "../state/session";
 import { useUi } from "../state/ui";
 
 const MAX_IMG = 15 * 1024 * 1024;
@@ -55,6 +56,7 @@ export function Dock({ onStarted, onOpenRun, busy, health, needTaps, replays = [
   replays?: { file: string; label: string }[]; onReplay?: (file: string) => void;
 }) {
   const { dockOpen, setDock, setLocal } = useUi();
+  const { profile, setDialog } = useSession();
   const [items, setItems] = useState<Item[]>([]);
   const [th, setTh] = useState(13);
   const [taps, setTaps] = useState<[number, number][]>([]);
@@ -170,7 +172,9 @@ export function Dock({ onStarted, onOpenRun, busy, health, needTaps, replays = [
                   Click the grass area's <b>top corner</b>, then its <b>right corner</b> ({taps.length}/2).
                 </p>
                 <div className="tapbox">
-                  <img ref={imgRef} src={single!.url} alt="your screenshot" onClick={tap} />
+                  {/* pointing at two spots on a picture has no keyboard equivalent; without taps the backend's automatic grid fit is used */}
+                  {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+                  <img ref={imgRef} src={single!.url} alt="Your screenshot: click its top corner, then its right corner" onClick={tap} />
                   {taps.map(([x, y], i) => {
                     const img = imgRef.current;
                     if (!img) return null;
@@ -254,7 +258,10 @@ export function Dock({ onStarted, onOpenRun, busy, health, needTaps, replays = [
                   <input type="file" accept={ACCEPT} multiple disabled={sending} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
                   + {items.length ? "ADD FILES" : "SELECT GAMEPLAY FILES"}
                 </label>
-                {queued > 0 && (
+                {queued > 0 && !profile && (
+                  <button className="launch" onClick={() => setDialog(true)} title="Analyses are saved under a local profile">CHOOSE A PROFILE TO ANALYSE</button>
+                )}
+                {queued > 0 && profile && (
                   <button className="launch" disabled={sending || busy} onClick={run}>
                     {sending ? "SENDING…" : busy ? "RUN IN PROGRESS…" : queued > 1 ? `ANALYSE ${queued} FILES` : "START ANALYSIS"}
                   </button>
@@ -266,7 +273,7 @@ export function Dock({ onStarted, onOpenRun, busy, health, needTaps, replays = [
             {items.some((x) => x.video) && !frameInfo && <p className="hint">Video: the backend samples it and analyses the sharpest frame; the frame it used is written to the Proof Ledger.</p>}
             {frameInfo && <p className="hint">{frameInfo}</p>}
             <p className="hint">
-              Click any agent station to see its profile · <button className="linkish" onClick={() => setShowHistory(!showHistory)}>history{history ? ` (${history.length})` : ""}</button>
+              <a href="#/worlds">World simulator</a> · <a href="#/kb">Knowledge base</a> · Click any agent station to see its profile · <button className="linkish" onClick={() => setShowHistory(!showHistory)}>history{history ? ` (${history.length})` : ""}</button>
               {replays.length > 0 && onReplay && (
                 <> · <select className="replaysel" value="" onChange={(e) => e.target.value && onReplay(e.target.value)}>
                   <option value="">watch a recorded run…</option>

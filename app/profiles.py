@@ -1,0 +1,340 @@
+"""
+app/profiles.py - local profiles, signed sessions, access control and the server-side simulation worlds
+(REQ-MP-010, REQ-MP-011, REQ-MP-012, REQ-MP-019, REQ-MP-021).
+
+Profiles: a display name and, optionally, a player tag used ONLY as a non-sensitive reference id. No passwords,
+no e-mail, no one-time codes, no game login: Proofstrike never asks for or stores any game account credential.
+Sessions: an HttpOnly, SameSite=Strict cookie "ps_session" = "<profile id>.<issued unix time>.<HMAC-SHA256>" signed
+with PROOFSTRIKE_SECRET from .env, or a random key generated once into store/session.key (git-ignored). Sessions
+expire after SESSION_DAYS. require_profile() is the access-control dependency for every state-changing endpoint.
+
+Worlds: a profile's player world and opponent worlds, each the game engine's Base (sim/engine.py), stored here.
+Every action is a state transition through the game engine: placements are explained FIRST (validity, effect,
+alternatives, agent opinions, verdict, confidence) and that rationale is written to the Proof Ledger (kind
+"decision") before the action runs; the action and its result follow (kind "world") citing the rationale's hash.
+Endpoints (all under /api):
+  GET  /profiles                      local profiles (id, name, tag)          POST /session {name, player_tag?} | {profile_id}
+  GET  /session                       the signed-in profile (401 if none)    DELETE /session
+  GET  /worlds                        my worlds                               POST /worlds {name, role, source, hall?, style?, run_id?}
+  GET  /worlds/{id}                   state + cover + army limits             POST /worlds/{id}/explain {kind, x, y}
+  POST /worlds/{id}/actions           {type: place|move|upgrade|remove, ...}  POST /worlds/{a}/attack/{d}
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import time
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+
+from agents import strategy as ST
+from sim import engine as E
+
+SESSION_DAYS = 14
+COOKIE = "ps_session"
+TAG_RE = re.compile(r"^#[0289PYLQGRJCUV]{3,12}$")
+SQL = """
+CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, player_tag TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS worlds (id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL,
+    source TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL, created_unix REAL NOT NULL, updated_at TEXT NOT NULL);
+"""
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def load_secret(store_dir: Path) -> bytes:
+    env = os.environ.get("PROOFSTRIKE_SECRET")
+    if env:
+        return env.encode()
+    p = Path(store_dir) / "session.key"
+    if not p.exists():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(secrets.token_hex(32), encoding="utf-8")
+    return p.read_text(encoding="utf-8").strip().encode()
+
+
+def sign(secret: bytes, profile_id: str, issued: int | None = None) -> str:
+    issued = int(issued if issued is not None else time.time())
+    msg = f"{profile_id}.{issued}"
+    return f"{msg}.{hmac.new(secret, msg.encode(), hashlib.sha256).hexdigest()}"
+
+
+def unsign(secret: bytes, token: str) -> str | None:
+    try:
+        pid, issued, mac = token.rsplit(".", 2)
+    except (ValueError, AttributeError):
+        return None
+    good = hmac.new(secret, f"{pid}.{issued}".encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(good, mac):
+        return None
+    if not issued.isdigit() or time.time() - int(issued) > SESSION_DAYS * 86400:
+        return None
+    return pid
+
+
+class SessionReq(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=40)
+    player_tag: str | None = None
+    profile_id: str | None = None
+
+
+class WorldReq(BaseModel):
+    name: str = Field(..., min_length=1, max_length=40)
+    role: str = Field(..., pattern="^(player|opponent)$")
+    source: str = Field("starter", pattern="^(starter|plan|run)$")
+    hall: int = Field(2, ge=1, le=5)
+    style: str = Field("balanced", pattern="^(balanced|anti-air|anti-ground)$")
+    run_id: str | None = None
+    th: int = Field(13, ge=9, le=17)          # Town Hall level of the analysed base (source run)
+
+
+class PlaceReq(BaseModel):
+    kind: str
+    x: int
+    y: int
+
+
+class ActionReq(BaseModel):
+    type: str = Field(..., pattern="^(place|move|upgrade|remove)$")
+    kind: str | None = None
+    x: int | None = None
+    y: int | None = None
+    rot: int = 0
+    id: str | None = None
+
+
+def judge_place(exp: dict, est: ST.Estimator | None = None) -> dict:
+    """Turn the engine's explain_place numbers into a verdict, the agents' opinions and a confidence."""
+    if not exp.get("valid"):
+        return {"verdict": "invalid", "confidence": 1.0, "reason": exp.get("reason"),
+                "opinions": {"reviewer": f"Not allowed: {exp.get('reason')}."}}
+    b, a = exp["before"], exp["after"]
+    bb, ab = b["attack"]["best"], a["attack"]["best"]
+    delta = (ab["pct"] - bb["pct"]) if bb and ab else 0
+    dstars = (ab["stars"] - bb["stars"]) if bb and ab else 0
+    pairs = {(x["style"], x["side"]): x["pct"] for x in b["attack"]["spread"]}
+    moved = [y["pct"] - pairs.get((y["style"], y["side"]), y["pct"]) for y in a["attack"]["spread"]]
+    if dstars < 0 or delta <= -2:
+        verdict = "good"
+    elif dstars > 0 or delta >= 2:
+        verdict = "bad"
+    else:
+        verdict = "neutral"
+    agree = [m for m in moved if (m < 0 if verdict == "good" else m > 0 if verdict == "bad" else abs(m) < 2)]
+    conf = round(len(agree) / len(moved), 2) if moved else None
+    best_alt = min(exp["alternatives"], key=lambda x: (x["attack"]["stars"], x["attack"]["pct"]) if x["attack"] else (9, 999),
+                   default=None)
+    opinions = {
+        "scout": f"Weakest ground side cover {b['cover']['weakest_ground']} -> {a['cover']['weakest_ground']} dps; "
+                 f"air {b['cover']['weakest_air']} -> {a['cover']['weakest_air']} dps.",
+        "tactician": (f"Best reference attack before: {bb['style']} from the {bb['side']}, {bb['stars']} stars {bb['pct']}%; "
+                      f"after: {ab['style']} from the {ab['side']}, {ab['stars']} stars {ab['pct']}%.") if bb and ab else "No attack possible.",
+        "critic": f"{sum(1 for m in moved if m < 0)} of {len(moved)} reference attacks do less damage, "
+                  f"{sum(1 for m in moved if m > 0)} do more.",
+        "reviewer": f"Valid placement. Verdict {verdict}: best attack {'+' if delta >= 0 else ''}{delta} points, "
+                    f"{'+' if dstars >= 0 else ''}{dstars} stars.",
+        "ledger": "This rationale is written to the Proof Ledger before the building is placed.",
+    }
+    if best_alt and best_alt["attack"] and ab and (best_alt["attack"]["stars"], best_alt["attack"]["pct"]) < (ab["stars"], ab["pct"]):
+        opinions["tactician"] += f" ({best_alt['x']},{best_alt['y']}) would hold the best attack to {best_alt['attack']['stars']} stars {best_alt['attack']['pct']}%."
+    return {"verdict": verdict, "confidence": conf, "delta_pct": delta, "delta_stars": dstars, "opinions": opinions,
+            "confidence_basis": "share of the 8 reference attacks (2 armies x 4 sides) that moved the same way as the verdict"}
+
+
+def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
+    router = APIRouter()
+    db = ledger.db
+    db.executescript(SQL)
+    db.commit()
+    secret = load_secret(store_dir)
+    est = ST.Estimator(db)
+
+    def current(request: Request) -> dict | None:
+        pid = unsign(secret, request.cookies.get(COOKIE, ""))
+        if not pid:
+            return None
+        r = db.execute("SELECT id, name, player_tag, created_at FROM profiles WHERE id=?", (pid,)).fetchone()
+        return dict(zip(("id", "name", "player_tag", "created_at"), r)) if r else None
+
+    def require_profile(request: Request) -> dict:
+        p = current(request)
+        if not p:
+            raise HTTPException(401, "sign in with a local profile first (POST /api/session)")
+        return p
+
+    # ------------------------------------------------------------------ profiles and sessions
+    @router.get("/profiles")
+    def profiles():
+        rows = db.execute("SELECT id, name, player_tag, created_at FROM profiles ORDER BY created_at").fetchall()
+        return {"profiles": [dict(zip(("id", "name", "player_tag", "created_at"), r)) for r in rows]}
+
+    @router.post("/session")
+    def login(req: SessionReq, request: Request, response: Response):
+        if req.profile_id:
+            r = db.execute("SELECT id FROM profiles WHERE id=?", (req.profile_id,)).fetchone()
+            if not r:
+                raise HTTPException(404, "unknown profile")
+            pid = r[0]
+        else:
+            if not req.name or not req.name.strip():
+                raise HTTPException(422, "a profile needs a name")
+            tag = (req.player_tag or "").strip().upper() or None
+            if tag and not TAG_RE.match(tag):
+                raise HTTPException(422, "player tag must look like #2PP (letters 0289PYLQGRJCUV); it is only a reference")
+            pid = f"P-{uuid.uuid4().hex[:10]}"
+            body = {"id": pid, "name": req.name.strip(), "player_tag": tag, "created_at": _now()}
+            db.execute("INSERT INTO profiles(id, name, player_tag, created_at) VALUES (?,?,?,?)",
+                       (pid, body["name"], tag, body["created_at"]))
+            db.commit()
+            ledger.append("profile", body, ref=pid)
+        secure = request.url.scheme == "https" or os.environ.get("PROOFSTRIKE_SECURE_COOKIES") == "1"   # Secure behind HTTPS
+        response.set_cookie(COOKIE, sign(secret, pid), httponly=True, samesite="strict", secure=secure,
+                            max_age=SESSION_DAYS * 86400)
+        return {"profile": current_by_id(pid)}
+
+    def current_by_id(pid):
+        r = db.execute("SELECT id, name, player_tag, created_at FROM profiles WHERE id=?", (pid,)).fetchone()
+        return dict(zip(("id", "name", "player_tag", "created_at"), r))
+
+    @router.get("/session")
+    def session(request: Request):
+        p = current(request)
+        if not p:
+            raise HTTPException(401, "not signed in")
+        return {"profile": p}
+
+    @router.delete("/session")
+    def logout(response: Response):
+        response.delete_cookie(COOKIE)
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ worlds
+    def load_world(wid: str, prof: dict) -> dict:
+        r = db.execute("SELECT id, profile_id, name, role, source, state, created_at, created_unix, updated_at FROM worlds WHERE id=?",
+                       (wid,)).fetchone()
+        if not r:
+            raise HTTPException(404, "unknown world")
+        w = dict(zip(("id", "profile_id", "name", "role", "source", "state", "created_at", "created_unix", "updated_at"), r))
+        if w["profile_id"] != prof["id"]:
+            raise HTTPException(403, "this world belongs to another profile")
+        w["state"] = json.loads(w["state"])
+        w["now"] = round(time.time() - w["created_unix"], 1)          # game clock: seconds since the world was made
+        return w
+
+    def save(w: dict):
+        db.execute("UPDATE worlds SET state=?, updated_at=? WHERE id=?", (json.dumps(w["state"]), _now(), w["id"]))
+        db.commit()
+
+    def summary(w: dict) -> dict:
+        b = w["state"]
+        return {"id": w["id"], "name": w["name"], "role": w["role"], "source": w["source"], "updated_at": w["updated_at"],
+                "buildings": len(b["buildings"]), "hall": next((x["level"] for x in b["buildings"] if x["kind"] == "hall"), None)}
+
+    @router.get("/worlds")
+    def worlds(prof: dict = Depends(require_profile)):
+        rows = db.execute("SELECT id FROM worlds WHERE profile_id=? ORDER BY created_at", (prof["id"],)).fetchall()
+        return {"worlds": [summary(load_world(r[0], prof)) for r in rows]}
+
+    @router.post("/worlds")
+    def create_world(req: WorldReq, prof: dict = Depends(require_profile)):
+        note = None
+        if req.source == "starter":
+            base = E.call("starter")["base"]
+        elif req.source == "plan":
+            r = E.call("plan_base", hall=req.hall, style=req.style)
+            base, note = r["base"], r["note"]
+        else:
+            if not req.run_id:
+                raise HTTPException(422, "source run needs run_id")
+            facts = ledger.facts(req.run_id, prefix="B-")
+            if not facts:
+                raise HTTPException(404, "that run has no base facts")
+            r = ST.base_from_facts(facts, req.th)
+            base, note = r["base"], r["note"]
+        base["owner"] = "player" if req.role == "player" else "rival"
+        if req.role == "player" and req.source != "starter":
+            base["gold"], base["mana"] = max(base.get("gold", 0), 3000), max(base.get("mana", 0), 3000)
+        wid = f"W-{uuid.uuid4().hex[:10]}"
+        now = _now()
+        db.execute("INSERT INTO worlds(id, profile_id, name, role, source, state, created_at, created_unix, updated_at) "
+                   "VALUES (?,?,?,?,?,?,?,?,?)", (wid, prof["id"], req.name, req.role, req.source, json.dumps(base), now,
+                                                  time.time(), now))
+        db.commit()
+        line = ledger.append("world", {"world": wid, "profile": prof["id"], "created": {"role": req.role, "source": req.source,
+                                       "hall": req.hall, "run_id": req.run_id}, "buildings": len(base["buildings"])}, ref=wid)
+        return {"world": summary(load_world(wid, prof)), "note": note, "ledger_hash": line["hash"]}
+
+    @router.get("/worlds/{wid}")
+    def get_world(wid: str, prof: dict = Depends(require_profile)):
+        w = load_world(wid, prof)
+        cover = E.call("cover", base=w["state"])
+        limits = E.call("limits", base=w["state"], now=w["now"])["limits"]
+        return {**summary(w), "now": w["now"], "base": w["state"], "cover": cover, "limits": limits,
+                "note": "Proofstrike game model (original rules and stats)."}
+
+    @router.post("/worlds/{wid}/explain")
+    def explain(wid: str, req: PlaceReq, prof: dict = Depends(require_profile)):
+        w = load_world(wid, prof)
+        exp = E.call("explain_place", base=w["state"], kind=req.kind, x=req.x, y=req.y, now=w["now"])
+        return {"explanation": exp, **judge_place(exp, est)}
+
+    @router.post("/worlds/{wid}/actions")
+    def act(wid: str, req: ActionReq, prof: dict = Depends(require_profile)):
+        w = load_world(wid, prof)
+        rationale, decision_hash = None, None
+        if req.type == "place":
+            if req.kind is None or req.x is None or req.y is None:
+                raise HTTPException(422, "place needs kind, x, y")
+            exp = E.call("explain_place", base=w["state"], kind=req.kind, x=req.x, y=req.y, now=w["now"])
+            rationale = {"explanation": exp, **judge_place(exp, est)}
+            line = ledger.append("decision", {"world": wid, "profile": prof["id"], "action": req.model_dump(),
+                                              "verdict": rationale["verdict"], "confidence": rationale["confidence"],
+                                              "opinions": rationale["opinions"]}, ref=wid)       # rationale FIRST
+            decision_hash = line["hash"]
+        r = E.call("apply", base=w["state"], action=req.model_dump(), now=w["now"])
+        body = {"world": wid, "action": req.model_dump(), "ok": r["ok"], "reason": r.get("reason"), "decision_hash": decision_hash}
+        line = ledger.append("world", body, ref=wid)
+        if r["ok"]:
+            w["state"] = r["base"]
+            save(w)
+        return {"ok": r["ok"], "reason": r.get("reason"), "rationale": rationale, "decision_hash": decision_hash,
+                "ledger_hash": line["hash"], "world": summary(w)}
+
+    @router.post("/worlds/{aid}/attack/{did}")
+    def attack(aid: str, did: str, prof: dict = Depends(require_profile)):
+        a, d = load_world(aid, prof), load_world(did, prof)
+        limits = E.call("limits", base=a["state"], now=a["now"])["limits"]
+        feats = E.call("candidate_features", defender=d["state"], limits=limits)
+        cands = [{**c, "predicted_pct": est.predict(c)} for c in feats["candidates"]]
+        if not cands:
+            raise HTTPException(422, "the attacking world cannot field an army")
+        cands.sort(key=lambda c: (-c["predicted_pct"], c["side_cover"]))
+        for i, c in enumerate(cands, 1):
+            c["rank"] = i
+        pick, msgs = ST.debate(cands)
+        ver = ST.verify(pick, limits)
+        line = ledger.append("decision", {"attack": {"from": aid, "to": did}, "profile": prof["id"],
+                                          "pick": {k: pick[k] for k in ("style", "side", "predicted_pct")},
+                                          "debate": msgs, "verification": ver}, ref=did)      # rationale FIRST
+        if ver["result"] != "approved":
+            return {"ok": False, "reason": ver["reason"], "debate": msgs, "decision_hash": line["hash"]}
+        sim = ST.simulate(d["state"], pick)
+        o = est.learn(pick, sim["pct"], sim["stars"], run_id=None, source="simulation")
+        res = ledger.append("world", {"attack": {"from": aid, "to": did}, "result": {k: sim[k] for k in ("stars", "pct", "time_s")},
+                                      "predicted_pct": o["predicted_pct"], "decision_hash": line["hash"]}, ref=did)
+        return {"ok": True, "pick": {k: pick[k] for k in ("style", "side", "predicted_pct", "side_cover", "housing", "spell_space")},
+                "candidates": [{k: c[k] for k in ("rank", "style", "side", "predicted_pct", "side_cover")} for c in cands],
+                "debate": msgs, "verification": ver, "simulation": sim, "outcome": o, "steps": pick["steps"][:400],
+                "army": pick["army"], "decision_hash": line["hash"], "ledger_hash": res["hash"]}
+
+    return router, require_profile

@@ -198,7 +198,7 @@ function Scene({ state, selected, focus, spotlight, quality, onPickAgent, onEnte
       ({ pos, target } = home.current);
     }
     gsap.killTweensOf([camera.position, c.target]);
-    const dur = 1.6;
+    const dur = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1.6;   // honour the OS "reduce motion" setting
     gsap.to(camera.position, { x: pos.x, y: pos.y, z: pos.z, duration: dur, ease: "power2.inOut", onUpdate: () => c.update() });
     gsap.to(c.target, { x: target.x, y: target.y, z: target.z, duration: dur, ease: "power2.inOut" });
   }, [focus, anchors, camera]);

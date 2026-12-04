@@ -19,7 +19,6 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 import httpx
 
@@ -80,7 +79,7 @@ def ollama_route() -> Route:
 
 
 class LLM:
-    def __init__(self, transport: Optional[httpx.BaseTransport] = None, cache_dir: Path = CACHE_DIR,
+    def __init__(self, transport: httpx.BaseTransport | None = None, cache_dir: Path = CACHE_DIR,
                  allow_fallback: bool = True, timeout: float = 120.0):
         self.http = httpx.Client(transport=transport, timeout=timeout)
         self.cache_dir = cache_dir
@@ -90,7 +89,7 @@ class LLM:
     # ------------------------------------------------------------ public
 
     def complete(self, role: str, system: str, user: str, *, json_mode: bool = True,
-                 images: Optional[list[bytes]] = None, independent_of: Optional[str] = None) -> LLMAnswer:
+                 images: list[bytes] | None = None, independent_of: str | None = None) -> LLMAnswer:
         primary = route_for(role)
         routes = [primary]
         if self.allow_fallback and primary.provider != "ollama":
@@ -120,7 +119,7 @@ class LLM:
 
     # ------------------------------------------------------------ cache
 
-    def _cache_get(self, key: str) -> Optional[str]:
+    def _cache_get(self, key: str) -> str | None:
         p = self.cache_dir / f"{key}.json"
         if p.exists():
             return json.loads(p.read_text(encoding="utf-8"))["text"]

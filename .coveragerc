@@ -1,0 +1,16 @@
+# .coveragerc - backend coverage settings.
+[run]
+source = app, agents, core, kb, sim, vision
+# offline model-training command-line scripts (run by hand with a GPU and labelled data, like tools/); not app code
+omit =
+    vision/train.py
+    vision/prelabel.py
+
+[report]
+# the test run fails below 98 %
+fail_under = 98
+show_missing = True
+skip_covered = True
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:

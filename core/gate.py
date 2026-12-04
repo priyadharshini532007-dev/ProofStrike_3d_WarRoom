@@ -25,8 +25,8 @@ Agreement matrix (the vote can never rescue a claim the code rejected - "votes c
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from typing import Callable, Optional
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 from core.canonical import hash_record
 from core.ids import RunIds
@@ -44,12 +44,12 @@ def _parse_ts(s) -> datetime:
 
 
 class Gate:
-    def __init__(self, facts: dict, rules, ids: RunIds, *, image_hash: Optional[str] = None,
-                 now: Optional[datetime] = None, require_vote: bool = True,
-                 on_flip: Optional[Callable[[dict], None]] = None):
+    def __init__(self, facts: dict, rules, ids: RunIds, *, image_hash: str | None = None,
+                 now: datetime | None = None, require_vote: bool = True,
+                 on_flip: Callable[[dict], None] | None = None):
         self.facts, self.rules, self.ids = facts, rules, ids
         self.image_hash = image_hash
-        self.now = now or datetime.now(timezone.utc)
+        self.now = now or datetime.now(UTC)
         self.require_vote = require_vote
         self.on_flip = on_flip
         self.history: dict[str, str] = {}
@@ -57,7 +57,7 @@ class Gate:
 
     # ------------------------------------------------------------ pre-checks
 
-    def _stale(self, fid: str) -> Optional[str]:
+    def _stale(self, fid: str) -> str | None:
         f = self.facts[fid]
         if f["status"] == "stale":
             return f"{fid} is marked stale"
@@ -68,7 +68,7 @@ class Gate:
             return f"{fid} comes from a different screenshot"
         return None
 
-    def precheck(self, claim: Claim) -> Optional[Check]:
+    def precheck(self, claim: Claim) -> Check | None:
         try:
             a = parse_args(claim.template, claim.args)
         except Exception as exc:  # pydantic ValidationError
@@ -107,7 +107,7 @@ class Gate:
             return pre
         return recompute(claim, self.facts, self.rules)
 
-    def decide(self, check: Check, vote: Optional[str]) -> tuple[str, str]:
+    def decide(self, check: Check, vote: str | None) -> tuple[str, str]:
         if check.code_check == "disagree":
             return "struck", check.reason
         if check.grey:
@@ -122,7 +122,7 @@ class Gate:
             return "disputed", "code agrees; second verifier unavailable, so not accepted"
         return "accepted", check.reason + " (no second verifier in this variant)"
 
-    def judge(self, claim: Claim, vote: Optional[str] = None, provider: Optional[str] = None,
+    def judge(self, claim: Claim, vote: str | None = None, provider: str | None = None,
               cause: str = "review") -> Verdict:
         chk = self.check(claim)
         result, reason = self.decide(chk, vote)

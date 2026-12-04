@@ -1,7 +1,8 @@
 """tests_py/test_data_tools.py - REQ-DATA-001/002 tooling on a tiny synthetic label set (no real data needed)."""
 from pathlib import Path
 
-from tools import data_report, split_by_base as S
+from tools import data_report
+from tools import split_by_base as S
 
 
 def write(p: Path, text: str):

@@ -34,7 +34,12 @@ def sharpness(frame: np.ndarray) -> float:
     return float(cv2.Laplacian(grey, cv2.CV_64F).var())
 
 
-def best_frame(data: bytes, samples: int = SAMPLES) -> tuple[bytes, dict]:
+TRACK_FRAMES = 8
+
+
+def best_frame(data: bytes, samples: int = SAMPLES, keep_frames: int = 0) -> tuple[bytes, dict]:
+    """keep_frames > 0: also return up to that many evenly spaced sampled frames (PNG) in provenance["_frames"]
+    for vision/track.py; the caller removes "_frames" before the provenance is recorded."""
     if not data:
         raise VideoError("video is empty")
     if len(data) > MAX_BYTES:
@@ -55,12 +60,14 @@ def best_frame(data: bytes, samples: int = SAMPLES) -> tuple[bytes, dict]:
             idxs = sorted({round(i * (total - 1) / max(1, n - 1)) for i in range(n)})
             best = None
             read = 0
+            kept: list[tuple[int, np.ndarray]] = []
             for i in idxs:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, i)
                 ok, frame = cap.read()
                 if not ok or frame is None:
                     continue
                 read += 1
+                kept.append((i, frame))
                 s = sharpness(frame)
                 if best is None or s > best[0]:
                     best = (s, i, frame)
@@ -77,7 +84,7 @@ def best_frame(data: bytes, samples: int = SAMPLES) -> tuple[bytes, dict]:
     ok, buf = cv2.imencode(".png", frame)
     if not ok:
         raise VideoError("could not encode the chosen frame")
-    return buf.tobytes(), {
+    prov = {
         "kind": "video",
         "sha256": hashlib.sha256(data).hexdigest(),
         "frames_total": total,
@@ -88,3 +95,10 @@ def best_frame(data: bytes, samples: int = SAMPLES) -> tuple[bytes, dict]:
         "sharpness": round(s, 2),
         "method": f"sharpest of {read} evenly sampled frames (variance of Laplacian)",
     }
+    if keep_frames > 0 and kept:
+        step = max(1, len(kept) // keep_frames)
+        chosen = kept[::step][:keep_frames]
+        if all(fi != i for fi, _ in chosen):
+            chosen = sorted(chosen[:-1] + [(i, frame)], key=lambda x: x[0])   # the analysed frame is always tracked
+        prov["_frames"] = [(fi, cv2.imencode(".png", fr)[1].tobytes()) for fi, fr in chosen]
+    return buf.tobytes(), prov

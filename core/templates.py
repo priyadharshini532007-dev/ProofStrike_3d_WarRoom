@@ -20,7 +20,7 @@ from __future__ import annotations
 import operator
 import re
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -52,14 +52,14 @@ class LevelArgs(A):
 class EntryArgs(A):
     entry: tuple[int, int]
     n: int = Field(ge=0)
-    cls: Optional[str] = None
+    cls: str | None = None
 
 
 class PathArgs(A):
     defense: str
     crosses: bool
-    phase: Optional[int] = None
-    target: Optional[str] = None          # B- id the route heads for (lets the Critic trace its own route)
+    phase: int | None = None
+    target: str | None = None          # B- id the route heads for (lets the Critic trace its own route)
 
 
 class RuleArgs(A):
@@ -83,7 +83,7 @@ ARGS = {"count": CountArgs, "level": LevelArgs, "entry_exposure": EntryArgs, "pa
 @dataclass
 class Check:
     template_expr: str
-    recomputed: Optional[str]
+    recomputed: str | None
     code_check: str                      # agree | disagree | not_checkable
     checked_facts: list[str]
     reason: str
@@ -160,7 +160,7 @@ def _count(claim, a: CountArgs, facts, rules) -> Check:
     return Check(expr, rec, "agree", checked, f"{got} accepted {a.cls} facts in zone '{a.zone}'")
 
 
-def _fact_level(f: dict) -> Optional[int]:
+def _fact_level(f: dict) -> int | None:
     v = f.get("value")
     if isinstance(v, bool):
         return None

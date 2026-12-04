@@ -16,6 +16,7 @@ import { verifyChain, type ChainResult } from "../ledger/verifyChain";
 import { agentName, claimText, type FeedItem } from "../state/narrate";
 import { claimShown, visibleClaims, type ClaimView, type WarRoomState } from "../state/warroom";
 import { AGENT_COLOR, VERDICT_COLOR } from "../three/colors";
+import { pressable } from "./a11y";
 
 /* ------------------------------------------------------------------ live feed */
 
@@ -26,12 +27,12 @@ export function LiveFeed({ feed, onSelect }: { feed: FeedItem[]; onSelect: (clai
     if (el) el.scrollTop = el.scrollHeight; // scroll the feed itself, never the page
   }, [feed.length]);
   return (
-    <section className="panel feed" ref={box}>
+    <section className="panel feed" ref={box} aria-live="polite" aria-label="Live reasoning feed">
       <h3>2 · Live reasoning</h3>
       {feed.length === 0 && <p className="hint">Nothing yet. Each agent's work appears here as it happens, from real backend events only.</p>}
       <ol>
         {feed.map((f) => (
-          <li key={f.seq} className={`tone-${f.tone}`} onClick={() => f.claimId && onSelect(f.claimId)} style={{ cursor: f.claimId ? "pointer" : "default" }}>
+          <li key={f.seq} className={`tone-${f.tone}`} {...(f.claimId ? pressable(() => onSelect(f.claimId!)) : {})} style={{ cursor: f.claimId ? "pointer" : "default" }}>
             <span className="who" style={{ color: AGENT_COLOR[f.agent] ?? "#8FA3BF" }}>{agentName(f.agent)}</span>
             <span className="what">{f.title}</span>
             {f.detail && <span className="detail">{f.detail}</span>}
@@ -54,7 +55,7 @@ export function ClaimsPanel({ state, selected, onSelect }: { state: WarRoomState
         {claims.map((c) => {
           const shown = claimShown(c);
           return (
-            <li key={c.claim_id} className={c.claim_id === selected ? "sel" : ""} onClick={() => onSelect(c.claim_id)}>
+            <li key={c.claim_id} className={c.claim_id === selected ? "sel" : ""} {...pressable(() => onSelect(c.claim_id))} aria-current={c.claim_id === selected ? "true" : undefined}>
               <span className="badge" style={{ background: VERDICT_COLOR[shown] }}>{shown}</span>
               <b>{c.claim_id}</b> <span className="tpl">{c.template}</span> {claimText(c)}
               {c.verdict && <div className="reason">{c.verdict.reason}</div>}

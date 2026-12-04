@@ -97,7 +97,7 @@ function World() {
     const c = controls.current;
     camera.position.set(0, 190, 150);
     if (c) { c.target.set(0, 0, 0); c.update(); }
-    const tw = gsap.to(camera.position, { x: 0, y: 56, z: 50, duration: 2.4, ease: "power3.out", onUpdate: () => c?.update() });
+    const tw = gsap.to(camera.position, { x: 0, y: 56, z: 50, duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 2.4, ease: "power3.out", onUpdate: () => c?.update() });
     return () => { tw.kill(); };
   }, [camera]);
 

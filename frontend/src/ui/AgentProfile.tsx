@@ -2,7 +2,7 @@
  * frontend/src/ui/AgentProfile.tsx - the intelligence profile of the agent you click in the War Room (REQ-MP-003).
  * In:   GET /api/agents/{key} (app/agent_stats.py): identity, capabilities and communication describe the agent's code;
  *       live intelligence and performance are computed by the backend from recorded events at request time.
- * Out:  a side panel with five tabs. A metric with no data shows "not measured yet" and the backend's reason; if the
+ * Out:  a side panel with six tabs (Workspace: its recorded tool calls, messages and pipeline stages). A metric with no data shows "not measured yet" and the backend's reason; if the
  *       backend is unreachable the panel says so and shows only the role description (src/ui/roles.ts), labelled.
  */
 import { AnimatePresence, motion } from "framer-motion";
@@ -10,9 +10,10 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type AgentProfileData } from "../api";
 import type { AgentKey } from "../events/types";
 import { AGENT_COLOR } from "../three/colors";
+import { agentName } from "../state/narrate";
 import { ROLES } from "./roles";
 
-const TABS = ["Identity", "Capabilities", "Intelligence", "Communication", "Performance"] as const;
+const TABS = ["Identity", "Capabilities", "Intelligence", "Workspace", "Communication", "Performance"] as const;
 type Tab = (typeof TABS)[number];
 
 export function AgentProfile({ agent, onClose }: { agent: AgentKey | null; onClose: () => void }) {
@@ -40,21 +41,33 @@ function Panel({ agent, onClose }: { agent: AgentKey; onClose: () => void }) {
   }, [onClose]);
 
   const role = ROLES[agent];
+  // WAI-ARIA tabs: Left / Right move between tabs
+  const onTabKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const i = TABS.indexOf(tab), n = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!n) return;
+    e.preventDefault();
+    const next = TABS[(i + n + TABS.length) % TABS.length];
+    setTab(next);
+    (e.currentTarget.parentElement?.querySelector(`#ap-tab-${next}`) as HTMLElement | null)?.focus();
+  };
   return (
-    <motion.section className="aprofile" style={{ ["--accent" as string]: AGENT_COLOR[agent] }}
+    <motion.section className="aprofile" aria-label={`${ROLES[agent].name} agent profile`} style={{ ["--accent" as string]: AGENT_COLOR[agent] }}
       initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 40 }} transition={{ duration: 0.35, ease: "easeOut" }}>
       <div className="ap-head">
-        <span className={`dot st-${data?.intelligence.status ?? "idle"}`} />
+        <span className={`dot st-${data?.intelligence.status ?? "idle"}`} aria-hidden="true" />
         <div>
           <b>{data?.identity.name ?? role.name}</b>
           <small>{data?.identity.role ?? role.short}</small>
         </div>
-        <button className="ap-x" onClick={onClose} aria-label="Close profile">×</button>
+        <button className="ap-x" onClick={onClose} aria-label="Close profile (Escape)">×</button>
       </div>
-      <nav className="ap-tabs">
-        {TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}
-      </nav>
-      <div className="ap-body">
+      <div className="ap-tabs" role="tablist" aria-label={`${data?.identity.name ?? role.name} profile sections`}>
+        {TABS.map((t) => (
+          <button key={t} id={`ap-tab-${t}`} role="tab" aria-selected={t === tab} aria-controls="ap-panel" tabIndex={t === tab ? 0 : -1}
+            className={t === tab ? "on" : ""} onClick={() => setTab(t)} onKeyDown={onTabKey}>{t}</button>
+        ))}
+      </div>
+      <div className="ap-body" id="ap-panel" role="tabpanel" aria-labelledby={`ap-tab-${tab}`} tabIndex={0}>
         {err && (
           <div className="ap-err">
             Live profile unavailable: {err}. The backend (<code>uvicorn app.main:app</code>) computes it from recorded runs.
@@ -101,6 +114,7 @@ function Panel({ agent, onClose }: { agent: AgentKey; onClose: () => void }) {
             </div>
           </>
         )}
+        {data && tab === "Workspace" && <Workspace ws={data.workspace} />}
         {data && tab === "Communication" && (
           <>
             {([["Receives from", "receives_from"], ["Sends to", "sends_to"], ["Conflicts it raises", "conflicts"]] as const).map(([label, k]) => (
@@ -132,3 +146,33 @@ function Panel({ agent, onClose }: { agent: AgentKey; onClose: () => void }) {
 }
 
 const data_runs = (d: AgentProfileData) => `${d.runs} recorded live run${d.runs === 1 ? "" : "s"}`;
+
+function Workspace({ ws }: { ws: AgentProfileData["workspace"] }) {
+  if (!ws) return <p className="hint">This backend does not report workspaces yet.</p>;
+  return (
+    <>
+      <div className="ap-list"><h6>Tool latency</h6>
+        {ws.tool_stats.length ? (
+          <table className="ap-perf"><tbody>{ws.tool_stats.map((t) => (
+            <tr key={t.tool}><th>{t.tool}</th><td>{t.calls} calls · median {t.median_ms} ms · max {t.max_ms} ms</td></tr>
+          ))}</tbody></table>
+        ) : <p className="hint">No tool call recorded yet (recorded from runs made after the 10-stage pipeline was added).</p>}
+      </div>
+      <div className="ap-list"><h6>Recent tool calls</h6>
+        {ws.tools.length ? <ol className="ap-hist">{[...ws.tools].reverse().map((t) => (
+          <li key={`${t.run_id}-${t.seq}`} className={t.ok ? "" : "bad"}><span className="mono">{t.run_id} #{t.seq}</span> <b>{t.tool}</b> {t.ms} ms · {t.ok ? t.summary : `failed: ${t.error ?? t.summary}`}</li>
+        ))}</ol> : <p className="hint">None yet.</p>}
+      </div>
+      <div className="ap-list"><h6>Messages sent and received</h6>
+        {ws.messages.length ? <ol className="ap-hist">{[...ws.messages].reverse().map((m) => (
+          <li key={`${m.run_id}-${m.seq}`}><span className="mono">{m.run_id} #{m.seq}</span> <b>{agentName(m.from)} → {m.to === "all" ? "all" : agentName(m.to)}</b> <em>{m.kind}</em> {m.text}</li>
+        ))}</ol> : <p className="hint">None yet.</p>}
+      </div>
+      <div className="ap-list"><h6>Pipeline stages it ran</h6>
+        {ws.stages.length ? <ol className="ap-hist">{[...ws.stages].reverse().map((s) => (
+          <li key={`${s.run_id}-${s.seq}`}><span className="mono">{s.run_id}</span> stage {s.stage} {s.name}: <b>{s.status}</b> {s.detail}</li>
+        ))}</ol> : <p className="hint">None yet.</p>}
+      </div>
+    </>
+  );
+}

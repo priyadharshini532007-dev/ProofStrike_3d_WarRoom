@@ -19,8 +19,7 @@ Rules (REQ-SCOUT-003/007/008/011/012):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from core.canonical import sha256_hex
 from core.ids import RunIds
@@ -40,7 +39,7 @@ THREATS = ("inferno_tower", "scattershot", "air_defense", "clan_castle")
 COUNT_CHECKED = ("town_hall", "air_defense", "inferno_tower", "archer_tower", "cannon")
 
 
-def status_for(cls: str, conf: float) -> Optional[str]:
+def status_for(cls: str, conf: float) -> str | None:
     if conf < CONFIRM:
         return None
     if cls == "unknown":
@@ -61,7 +60,7 @@ class ScoutResult:
     count_warnings: list[dict]
     needs_second_screenshot: bool
     claims: list[Claim] = field(default_factory=list)
-    crosscheck_note: Optional[str] = None
+    crosscheck_note: str | None = None
     needs_two_tap: bool = False
 
 
@@ -70,8 +69,8 @@ class NeedTwoTap(RuntimeError):
 
 
 def run_scout(bus, run_id: str, image_bytes: bytes, dets: list[dict], model_name: str, rules, th_level: int,
-              ids: RunIds, *, taps=None, crosscheck=None, now: Optional[datetime] = None) -> ScoutResult:
-    now = now or datetime.now(timezone.utc)
+              ids: RunIds, *, taps=None, crosscheck=None, now: datetime | None = None) -> ScoutResult:
+    now = now or datetime.now(UTC)
     bus.emit(run_id, "agent.started", "scout", {"agent": "scout"})
     image_hash = sha256_hex(image_bytes)
 

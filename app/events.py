@@ -24,9 +24,9 @@ import asyncio
 import json
 import re
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -72,12 +72,12 @@ class EventBus:
         self.ledger = ledger
         self.validator = load_validator()
         self._lock = threading.RLock()
-        self._subs: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue, Optional[str]]] = set()
+        self._subs: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue, str | None]] = set()
 
     # ------------------------------------------------------------ run ids
 
-    def new_run_id(self, when: Optional[datetime] = None) -> str:
-        day = (when or datetime.now(timezone.utc)).strftime("%Y%m%d")
+    def new_run_id(self, when: datetime | None = None) -> str:
+        day = (when or datetime.now(UTC)).strftime("%Y%m%d")
         with self._lock:
             rows = self.ledger.db.execute("SELECT run_id FROM runs WHERE run_id LIKE ?", (f"R-{day}-%",)).fetchall()
             n = max([int(r["run_id"][-4:]) for r in rows] + [0]) + 1
@@ -90,7 +90,7 @@ class EventBus:
     # ------------------------------------------------------------ emit
 
     def emit(self, run_id: str, type: str, agent: str, payload: dict, *,
-             record: Optional[tuple[str, Any, Optional[str]]] = None, announce: bool = True) -> dict:
+             record: tuple[str, Any, str | None] | None = None, announce: bool = True) -> dict:
         """Validate -> ledger write -> store -> broadcast. Returns the stored envelope."""
         if not RUN_ID_RE.match(run_id or ""):
             raise EventError(f"bad run_id {run_id!r}")
@@ -123,7 +123,7 @@ class EventBus:
                 self._announce(run_id, line)
             return env
 
-    def record(self, run_id: str, kind: str, body: Any, ref: Optional[str] = None) -> dict:
+    def record(self, run_id: str, kind: str, body: Any, ref: str | None = None) -> dict:
         """Write one ledger line that has no event of its own (e.g. each B- fact) and announce it with
         ledger.appended. Ledger first, then screen."""
         with self._lock:
@@ -150,7 +150,7 @@ class EventBus:
 
     # ------------------------------------------------------------ subscribers
 
-    def subscribe(self, run_id: Optional[str] = None) -> asyncio.Queue:
+    def subscribe(self, run_id: str | None = None) -> asyncio.Queue:
         loop = asyncio.get_running_loop()
         q: asyncio.Queue = asyncio.Queue(maxsize=10000)
         with self._lock:
@@ -177,7 +177,7 @@ def make_router(bus: EventBus) -> APIRouter:
     router = APIRouter()
 
     @router.get("/stream")
-    async def stream(request: Request, run_id: Optional[str] = None, after: int = 0):
+    async def stream(request: Request, run_id: str | None = None, after: int = 0):
         if run_id is not None and not RUN_ID_RE.match(run_id):
             raise HTTPException(400, "bad run_id")
         q = bus.subscribe(run_id)
@@ -196,7 +196,7 @@ def make_router(bus: EventBus) -> APIRouter:
                         break
                     try:
                         env = await asyncio.wait_for(q.get(), timeout=HEARTBEAT_S)
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         yield f": hb {now_iso()}\n\n"
                         continue
                     if last is not None and env["run_id"] == run_id and env["seq"] <= last:

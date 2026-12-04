@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import yaml
 
@@ -43,17 +43,17 @@ class RulesPack:
     game_update_seen: str
     entries: dict[str, dict]
     facts: dict[str, Fact]
-    stale_banner: Optional[str] = None
+    stale_banner: str | None = None
     provisional: list[str] = field(default_factory=list)
 
     # ---- lookups used by templates, Scout and Critic. They return (value, rule_id, status).
-    def _find(self, rule: str, subject: str) -> Optional[dict]:
+    def _find(self, rule: str, subject: str) -> dict | None:
         for e in self.entries.values():
             if e["rule"] == rule and e.get("subject") == subject:
                 return e
         return None
 
-    def lookup(self, rule: str, subject: str) -> tuple[Any, Optional[str], str]:
+    def lookup(self, rule: str, subject: str) -> tuple[Any, str | None, str]:
         e = self._find(rule, subject)
         if e is None:
             return None, None, "unknown"
@@ -76,7 +76,7 @@ class RulesPack:
         return value, rid, status if value is not None else "unknown"
 
 
-def _date(v) -> Optional[date]:
+def _date(v) -> date | None:
     if v is None:
         return None
     if isinstance(v, date):
@@ -110,7 +110,7 @@ def validate_entry(e: dict) -> list[str]:
     return errs
 
 
-def load(path: str | Path = DEFAULT_PATH, latest_game_update: Optional[str] = None) -> RulesPack:
+def load(path: str | Path = DEFAULT_PATH, latest_game_update: str | None = None) -> RulesPack:
     path = Path(path)
     raw = path.read_bytes()
     doc = yaml.safe_load(raw)
@@ -133,7 +133,7 @@ def load(path: str | Path = DEFAULT_PATH, latest_game_update: Optional[str] = No
             subject=str(e.get("subject", e["rule"])),
             value=_jsonable({k: e.get(k) for k in ("value", "unit", "min", "targets", "safe_side", "rule") if k in e}),
             source=f"rules_pack@{h[:12]}:" + " | ".join(s["url"] for s in e["sources"]),
-            fetched_at=datetime.combine(when, time(0), tzinfo=timezone.utc),
+            fetched_at=datetime.combine(when, time(0), tzinfo=UTC),
             status=e["status"])
     seen = str(meta.get("game_update_seen", ""))
     banner = STALE_TEXT.format(latest=latest_game_update, seen=seen) if latest_game_update and latest_game_update > seen else None
@@ -155,7 +155,7 @@ def footprint_mismatches(pack: RulesPack) -> list[str]:
     return out
 
 
-def record_rules(ledger, pack: RulesPack, run_id: Optional[str] = None) -> dict:
+def record_rules(ledger, pack: RulesPack, run_id: str | None = None) -> dict:
     """One rules_load line, then each rule as a fact line, so verdicts can cite R- ids with a hash."""
     line = ledger.append("rules_load", {"hash": pack.hash, "version": pack.version, "ids": sorted(pack.facts),
                                         "provisional": pack.provisional, "stale_banner": pack.stale_banner},

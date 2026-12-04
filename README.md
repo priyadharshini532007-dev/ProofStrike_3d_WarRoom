@@ -9,11 +9,11 @@ sees them.
 
 | Agent | Role | Implementation |
 |---|---|---|
-| **Scout** | Screenshot → building facts on a 44×44 tile grid, range circles, threat list | `vision/detect.py` (YOLO), `vision/grid.py`, `vision/crosscheck.py`, `agents/scout.py` |
-| **Battle Tactician** | Attack plan, only in 7 claim templates citing fact ids | `agents/tactician.py`, `agents/prompts/tactician.txt` |
-| **Critic** | Objects only with evidence: rule recompute + A* hero path vs defence ranges | `agents/critic.py`, `sim/pathcheck.py` |
-| **Chief Reviewer** | Code gate + second model from another provider + whole-plan check | `core/gate.py`, `core/templates.py`, `agents/verifier.py`, `agents/reviewer.py` |
-| **Proof Ledger** | Append-only SHA-256 hash chain + SQLite, receipts, live Verify | `core/ledger.py`, `core/receipt.py`, `core/canonical.py` |
+| **ARCHER** (scout) | Screenshot or video → building facts on a 44×44 tile grid, range circles, threat list | `vision/detect.py` (YOLO), `vision/grid.py`, `vision/track.py`, `vision/crosscheck.py`, `agents/scout.py` |
+| **GRAND WARDEN** (tactician) | Attack plan, only in 7 claim templates citing fact ids; attack candidates ranked by a learning estimator | `agents/tactician.py`, `agents/strategy.py`, `agents/prompts/tactician.txt` |
+| **GUARDIAN** (critic) | Objects only with evidence: rule recompute + A* hero path vs defence ranges; simulates the chosen attack | `agents/critic.py`, `sim/pathcheck.py` |
+| **SENTINEL** (reviewer) | Code gate + second model from another provider + whole-plan check | `core/gate.py`, `core/templates.py`, `agents/verifier.py`, `agents/reviewer.py` |
+| **MINER** (ledger) | Append-only SHA-256 hash chain + SQLite, receipts, live Verify | `core/ledger.py`, `core/receipt.py`, `core/canonical.py` |
 
 The 3D **Intelligence Command Centre** (Blender → GLB → React Three Fiber) shows each agent's station reacting live to
 backend events, which come from `app/events.py` over Server-Sent Events.
@@ -21,7 +21,7 @@ backend events, which come from `app/events.py` over Server-Sent Events.
 ## Run it
 
 ```powershell
-pip install fastapi uvicorn pydantic jsonschema pyyaml numpy opencv-python httpx python-dotenv ultralytics pytest
+pip install -r requirements.txt
 copy .env.example .env        # fill in keys; never commit .env
 python -m uvicorn app.main:app --port 8000
 ```
@@ -32,14 +32,38 @@ Then the web app (second terminal):
 npm --prefix frontend run dev        # http://localhost:5173 (proxies /api to :8000)
 ```
 
-Upload a base screenshot and pick the Town Hall level. If Scout cannot find the grid, click the grid's top corner and
+Upload a base screenshot and pick the Town Hall level. If ARCHER cannot find the grid, click the grid's top corner and
 right corner on the preview and run again. The five agents then work live: the 3D room lights each station from real
 backend events, and the "Live reasoning" feed says what each agent saw, claimed, objected to and decided. When the
 review is sealed, open a claim's evidence, press "Verify in this browser" (the browser recomputes the whole hash chain
 itself), compare with the ordinary AI, and approve or reject the plan. Your decision is written to the Proof Ledger.
+Choose a local profile first (a name on this machine; no password, e-mail or game login). Each run goes through
+10 stages (perception, state reconstruction, knowledge retrieval, agent analysis, strategy generation, debate,
+verification, simulation, outcome evaluation, improvement), shown in the run page's decision-pipeline panel with
+the agents' messages and tool calls; "Why this recommendation?" explains the pick, and you can report the real result
+so the estimator learns. Other pages:
+
+- `#/worlds`: your world and an opponent world on the server, side by side. Every building you place is explained
+  first (verdict, each agent's opinion, cost, before/after cover, alternatives) and the rationale is ledgered before
+  the action runs; attacks are planned, debated, checked and simulated. Numbers are the Proofstrike game model
+  (original rules and stats), not the real game's.
+- `#/kb`: the knowledge base built from the manual (`python tools/build_kb.py <manual.docx>`): each topic is backed
+  by a sourced Rules Pack entry or marked unknown.
+- Click an agent station in the 3D room for its profile, including a Workspace tab (its recorded tool calls with
+  latency, messages and stages).
+
 `?mode=2d` gives the 2D view; "Play a recorded run" replays a recorded run, clearly labelled REPLAY.
 
 - Tests: `python -m pytest tests_py -q` and `npm --prefix frontend test`
+- Lint: `ruff check .` and `npm --prefix frontend run lint` (TypeScript, React hooks, accessibility rules)
+- Coverage: `python -m pytest tests_py --cov` and `npm --prefix frontend run coverage`. Both fail below 98 % line
+  coverage (`.coveragerc` `fail_under`, `frontend/vite.config.ts` `thresholds`). Left out on purpose, and listed in
+  those files: the offline training scripts `vision/train.py` and `vision/prelabel.py`, the two WebGL scenes
+  (`src/three/WarRoom.tsx`, `src/game/GameScene.tsx`: a test runner has no GPU, they are checked in the browser), and
+  the bootstrap shims `src/main.tsx` and `src/game/planWorker.ts`.
+- CI: `.github/workflows/ci.yml` runs lint, type-check, tests with coverage, build and `npm audit` on every push
+- Security: see `SECURITY.md`
+- Game engine for the backend: `npm --prefix frontend run build:engine` (bundles `frontend/src/game/sim.ts` to `sim/engine.mjs`; needs Node)
 - Rules Pack: `python -m rules.load_rules`
 - Planted false claims: `python eval/planted_test.py`
 - Ablation: `python eval/ablation.py`
@@ -58,9 +82,16 @@ itself), compare with the ordinary AI, and approve or reject the plan. Your deci
 
 `core/` schemas, ledger, templates, gate, receipt · `agents/` the five agents, loop, LLM routing, prompts ·
 `app/` FastAPI and event bus · `sources/` official API · `rules/` Rules Pack · `vision/` detector, grid, redaction ·
-`sim/` path check · `eval/` baseline, hallucination test, planted claims, ablation · `contracts/` event and scene
+`sim/` path check and the shared game engine · `kb/` knowledge base · `eval/` baseline, hallucination test, planted claims, ablation · `contracts/` event and scene
 contracts · `blender/` 3D build scripts · `art/` GLBs and renders · `frontend/` web app · `governance/`
 requirements register and traceability.
+
+## Accessibility
+
+Every page works with the keyboard: visible focus, labelled controls, dialogs that trap focus and close on Escape,
+tabs with arrow keys. The agents can be opened from buttons as well as the 3D stations. The world maps take arrow
+keys and Enter and have a text building list; live updates are announced to screen readers. Animations and camera
+flights respect the system "reduce motion" setting. `eslint-plugin-jsx-a11y` runs in CI.
 
 ## Limits
 
@@ -70,6 +101,8 @@ requirements register and traceability.
 - Path checks are approximate. They use Proofstrike's own A* model, not the game's troop AI.
 - Rule values were read from the community wiki on 2026-12-04, not re-checked in game. Contested values (Clan Castle
   trigger radius, heroes in CWL while upgrading) use the cautious side and are labelled.
+- Without an independent second model (`VERIFIER_API_KEY`, or a second local model) model-written claims stay
+  disputed; they are never accepted on one model's word.
 - The detector is trained on 125 public screenshots of Town Hall 13 bases. That set does not label Archer Towers or
   Walls, so the detector cannot find them yet; they must be added by tapping or typed in.
 

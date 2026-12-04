@@ -14,8 +14,9 @@
  * - run.started with a new run_id starts a fresh state (the source label is kept).
  */
 import type {
-  AgentKey, ApprovalPayload, ClaimPayload, Envelope, FactDetection, ObjectionPayload, ReceiptPayload, Ring, Tile, VerdictPayload,
-  VotePayload,
+  AgentKey, ApprovalPayload, CandidatesPayload, ClaimPayload, DecisionPayload, Envelope, FactDetection, MessagePayload,
+  ObjectionPayload, OutcomePayload, ReceiptPayload, Ring, SimulationPayload, StagePayload, Tile, ToolPayload, TracksPayload,
+  VerdictPayload, VotePayload,
 } from "../events/types";
 import { AGENTS } from "../events/types";
 import { narrate, type FeedItem } from "./narrate";
@@ -63,6 +64,15 @@ export interface WarRoomState {
   focus: AgentKey | null;
   /** Agents in the order the backend first activated them during this run (the real dependency order). */
   visited: AgentKey[];
+  /** The 10-stage decision pipeline, agent-to-agent messages, tool calls and the strategy results of this run. */
+  stages: Record<number, StagePayload & { seq: number }>;
+  messages: (MessagePayload & { seq: number })[];
+  tools: (ToolPayload & { seq: number })[];
+  tracks: TracksPayload | null;
+  candidates: CandidatesPayload | null;
+  decision: DecisionPayload | null;
+  simulation: SimulationPayload | null;
+  outcomes: (OutcomePayload & { seq: number })[];
 }
 
 export type Action =
@@ -102,6 +112,14 @@ export function initialState(source: SourceInfo = { kind: "none", label: "no sou
     feed: [],
     focus: null,
     visited: [],
+    stages: {},
+    messages: [],
+    tools: [],
+    tracks: null,
+    candidates: null,
+    decision: null,
+    simulation: null,
+    outcomes: [],
   };
 }
 
@@ -219,6 +237,22 @@ function applyPayload(s: WarRoomState, env: Envelope): WarRoomState {
       return { ...s, approval: { ...(p as ApprovalPayload), seq: env.seq, ledger_hash: env.ledger_hash } };
     case "run.finished":
       return { ...s, run: { ...s.run, status: "finished", durationMs: p.duration_ms, receiptHash: p.receipt_hash } };
+    case "pipeline.stage":
+      return { ...s, stages: { ...s.stages, [p.stage]: { ...(p as StagePayload), seq: env.seq } } };
+    case "agent.message":
+      return { ...s, messages: [...s.messages, { ...(p as MessagePayload), seq: env.seq }].slice(-300) };
+    case "agent.tool":
+      return { ...s, tools: [...s.tools, { ...(p as ToolPayload), seq: env.seq }].slice(-300) };
+    case "scout.tracks":
+      return { ...s, tracks: p as TracksPayload };
+    case "strategy.candidates":
+      return { ...s, candidates: p as CandidatesPayload };
+    case "strategy.decision":
+      return { ...s, decision: p as DecisionPayload };
+    case "simulation.result":
+      return { ...s, simulation: p as SimulationPayload };
+    case "outcome.recorded":
+      return { ...s, outcomes: [...s.outcomes, { ...(p as OutcomePayload), seq: env.seq }] };
   }
   return s;
 }

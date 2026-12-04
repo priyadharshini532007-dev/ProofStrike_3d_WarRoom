@@ -122,7 +122,7 @@ describe("battle", () => {
   });
 
   it("Sky Lance hits flyers but not ground troops; the hidden coil reveals itself", () => {
-    let b = put(put(starterBase(), "lance", 10, 22, 1), "coil", 6, 30, 1);
+    const b = put(put(starterBase(), "lance", 10, 22, 1), "coil", 6, 30, 1);
     const bt = startBattle(b, { ...emptyArmy(), troops: { glider: 1, brute: 1 } }, "player");
     expect(bt.targets.find((t) => t.kind === "coil")!.revealed).toBe(false);
     deploy(bt, "glider", 0.5, 23.5);
@@ -134,7 +134,7 @@ describe("battle", () => {
   });
 
   it("spells: Bolt damages buildings, Frost stops a defence; hero ability works once", () => {
-    let b = put(starterBase(), "cannon", 10, 10);
+    const b = put(starterBase(), "cannon", 10, 10);
     const bt = startBattle(b, { ...emptyArmy(), spells: { bolt: 1, frost: 1 }, heroes: { warlord: 1 } }, "player");
     const c = bt.targets.find((t) => t.kind === "cannon")!;
     castSpell(bt, "bolt", 11.5, 11.5);

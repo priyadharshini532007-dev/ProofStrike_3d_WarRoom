@@ -11,7 +11,7 @@ Used by: app/main.py POST /api/facts/{fact_id}/correct.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from agents.reviewer import _verdict_payload
@@ -45,7 +45,7 @@ def correct(bus, rules, run_id: str, fact_id: str, body: dict, corr_dir: Path | 
         raise CorrectionError(f"kind must be one of {KINDS}")
     image = _run_image(ledger, run_id)
     ids = RunIds(ledger)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if kind == "add_missing":
         cls = body.get("cls")
         if not cls or "tile" not in body:

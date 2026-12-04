@@ -1,5 +1,6 @@
 """tests_py/test_loop.py - REQ-LOOP-001/002/003, REQ-TAC-004, REQ-EVT-006 (partial) end to end with fake models."""
-import pytest
+
+from datetime import UTC, datetime
 
 from agents.loop import RunInputs, run_pipeline
 from app.events import EventBus, validation_errors
@@ -7,7 +8,6 @@ from core.schemas import Fact
 from rules import load_rules
 from tests_py.fake_llm import FakeLLM
 from tests_py.test_grid import TRUE, synth
-from datetime import datetime, timezone
 
 R = load_rules.load()
 
@@ -18,7 +18,7 @@ def inputs():
     for x in d:
         x.pop("true")
     acct = [Fact(id="F-001", kind="account.hero_level", subject="Archer Queen", value={"level": 90, "max": 95},
-                 source="typed", fetched_at=datetime.now(timezone.utc), status="confirmed")]
+                 source="typed", fetched_at=datetime.now(UTC), status="confirmed")]
     return RunInputs(b"img", d, "yolo@test", 13, acct, taps=(TRUE.tile_to_px(0, 0), TRUE.tile_to_px(44, 0)))
 
 

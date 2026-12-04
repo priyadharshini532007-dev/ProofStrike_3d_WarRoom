@@ -1,5 +1,4 @@
 """tests_py/test_detector_eval.py - REQ-EVAL-005 maths on a hand-made label/prediction pair."""
-from pathlib import Path
 
 from eval.detector_eval import evaluate
 

@@ -34,11 +34,9 @@ from __future__ import annotations
 import json
 import os
 import threading
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -47,15 +45,20 @@ from agents.llm import LLM
 from agents.loop import RunInputs, run_pipeline
 from app import corrections as CORR
 from app.agent_stats import make_router as make_agents_router
-from app.events import EventBus, EventError, RUN_ID_RE, make_router
+from app.events import RUN_ID_RE, EventBus, EventError, make_router
+from app.kb_api import make_router as make_kb_router
+from app.profiles import make_router as make_profiles_router
+from app.security import MAX_SCREENSHOT, MAX_VIDEO, RateLimit, SecurityHeaders, is_image, read_bounded
+from app.strategy_api import make_router as make_strategy_router
 from core.ledger import PROOF_WORDING, Ledger
-from eval.baseline_chatbot import baseline as run_baseline
 from core.receipt import verify_receipt
+from eval.baseline_chatbot import baseline as run_baseline
 from rules import load_rules
 from sources import account as ACC
 from vision.detect import Detector, DetectorUnavailable
 from vision.redact import redact
-from vision.video import VideoError, best_frame
+from vision.track import track as track_frames
+from vision.video import TRACK_FRAMES, VideoError, best_frame
 
 ROOT = Path(__file__).resolve().parent.parent
 DISCLAIMER = "This material is unofficial and is not endorsed by Supercell."
@@ -71,24 +74,24 @@ LIMITS = [
 
 class AccountReq(BaseModel):
     tag: str
-    api_token: Optional[str] = None
+    api_token: str | None = None
 
 class Correction(BaseModel):
     run_id: str
     kind: str
-    cls: Optional[str] = None
-    tile: Optional[list[int]] = None
-    box_px: Optional[list[float]] = None
+    cls: str | None = None
+    tile: list[int] | None = None
+    box_px: list[float] | None = None
 
 class VerifyReq(BaseModel):
-    run_id: Optional[str] = None
+    run_id: str | None = None
 
 class ApprovalReq(BaseModel):
     decision: str
-    note: Optional[str] = None
+    note: str | None = None
 
 
-def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, detector_factory=None) -> FastAPI:
+def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_factory=None) -> FastAPI:
     ledger = Ledger(store_dir or ROOT / "store")
     bus = EventBus(ledger)
     rules = load_rules.load(latest_game_update=os.environ.get("GAME_UPDATE_LATEST") or None)
@@ -96,10 +99,16 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
     detector_factory = detector_factory or Detector
     app = FastAPI(title="Proofstrike", version="0.1")
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-                       allow_methods=["*"], allow_headers=["*"])
+                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type"], allow_credentials=True)
+    app.add_middleware(RateLimit)
+    app.add_middleware(SecurityHeaders)
     app.state.bus, app.state.rules, app.state.ledger = bus, rules, ledger
     app.include_router(make_router(bus), prefix="/api")
     app.include_router(make_agents_router(ledger), prefix="/api")
+    app.include_router(make_kb_router(rules), prefix="/api")
+    profiles_router, require_profile = make_profiles_router(ledger, Path(store_dir or ROOT / "store"))
+    app.include_router(profiles_router, prefix="/api")
+    app.include_router(make_strategy_router(ledger, bus, require_profile), prefix="/api")
 
     @app.get("/api/health")
     def health():
@@ -131,7 +140,7 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
         try:
             res = ACC.load_player(req.tag)
         except ACC.SourceError as exc:
-            raise HTTPException(503, str(exc))
+            raise HTTPException(503, str(exc)) from exc
         owned = None
         if req.api_token:
             try:
@@ -145,8 +154,8 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
     def account_typed(form: dict):
         try:
             facts = ACC.typed_player_facts(form, ACC.FactIds())
-        except ACC.SourceError as exc:
-            raise HTTPException(422, str(exc))
+        except (ACC.SourceError, ValueError, TypeError) as exc:      # typed by a person: a bad value is a 422, not a crash
+            raise HTTPException(422, f"typed account: {exc}") from exc
         return {"mode": "typed", "facts": [f.model_dump(mode="json") for f in facts]}
 
     det_cache: dict = {}
@@ -158,30 +167,39 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
         return det_cache["d"]
 
     @app.post("/api/runs", status_code=202)
-    def start_run(screenshot: Optional[UploadFile] = File(None), video: Optional[UploadFile] = File(None),
-                  th_level: int = Form(...), account: str = Form("{}"), taps: str = Form("")):
+    def start_run(screenshot: UploadFile | None = File(None), video: UploadFile | None = File(None),
+                  th_level: int = Form(...), account: str = Form("{}"), taps: str = Form(""),
+                  prof: dict = Depends(require_profile)):
         # a plain def: FastAPI runs it on a worker thread, so detection never blocks the SSE stream
         if (screenshot is None) == (video is None):
             raise HTTPException(422, "send exactly one of: screenshot (PNG/JPG) or video")
+        if not 1 <= th_level <= 17:
+            raise HTTPException(422, "th_level must be between 1 and 17")
+        try:                                            # untrusted form fields: parse and check shape before use
+            acct = json.loads(account or "{}")
+            tap_pts = tuple((float(p[0]), float(p[1])) for p in json.loads(taps)) if taps else None
+        except (ValueError, TypeError, IndexError, KeyError) as exc:
+            raise HTTPException(422, "account must be a JSON object and taps a JSON list of two [x, y] points") from exc
+        if not isinstance(acct, dict) or (tap_pts is not None and len(tap_pts) != 2):
+            raise HTTPException(422, "account must be a JSON object and taps a JSON list of two [x, y] points")
         source = None
         if video is not None:
             try:
-                raw, source = best_frame(video.file.read())   # sharpest sampled frame; provenance goes to the ledger
+                raw, source = best_frame(read_bounded(video, MAX_VIDEO, "video"), keep_frames=TRACK_FRAMES)   # sharpest frame + frames to track
             except VideoError as exc:
-                raise HTTPException(422, f"video: {exc}")
+                raise HTTPException(422, f"video: {exc}") from exc
         else:
-            raw = screenshot.file.read()
-            if not raw or len(raw) > 15 * 1024 * 1024:
-                raise HTTPException(413, "screenshot missing or larger than 15 MB")
+            raw = read_bounded(screenshot, MAX_SCREENSHOT, "screenshot")
+            if not is_image(raw):
+                raise HTTPException(415, "screenshot must be a PNG or JPEG image (checked from its bytes)")
         try:
             clean, _ = redact(raw)                      # names and chat blurred before anything else
         except ValueError as exc:
-            raise HTTPException(422, str(exc))
+            raise HTTPException(422, str(exc)) from exc
         try:
             det = get_detector()
         except DetectorUnavailable as exc:
-            raise HTTPException(503, f"detector not available: {exc}")
-        acct = json.loads(account or "{}")
+            raise HTTPException(503, f"detector not available: {exc}") from exc
         facts = []
         try:
             if acct.get("tag"):
@@ -189,9 +207,20 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
             elif acct.get("typed"):
                 facts = ACC.typed_player_facts(acct["typed"], ACC.FactIds())
         except ACC.SourceError as exc:
-            raise HTTPException(503, f"account: {exc}")
-        tap_pts = tuple(tuple(p) for p in json.loads(taps)) if taps else None
-        inputs = RunInputs(clean, det.detect(clean), det.name, th_level, facts, tap_pts, source=source)
+            raise HTTPException(503, f"account: {exc}") from exc
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(422, f"typed account: {exc}") from exc
+        tracks = None
+        if source and source.get("_frames"):
+            frames = []
+            for idx, png in source.pop("_frames"):
+                try:
+                    frames.append({"index": idx, "detections": det.detect(redact(png)[0])})   # each frame redacted first
+                except ValueError:
+                    continue
+            tracks = track_frames(frames, source["frame_index"]) if frames else None
+            source["frames_tracked"] = len(frames)
+        inputs = RunInputs(clean, det.detect(clean), det.name, th_level, facts, tap_pts, source=source, tracks=tracks)
         run_id = bus.new_run_id()
         threading.Thread(target=run_pipeline, args=(bus, rules, inputs, llm), kwargs={"run_id": run_id},
                          daemon=True).start()
@@ -220,11 +249,11 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
 
 
     @app.post("/api/facts/{fact_id}/correct")
-    def correct(fact_id: str, req: Correction):
+    def correct(fact_id: str, req: Correction, prof: dict = Depends(require_profile)):
         try:
             return CORR.correct(bus, rules, req.run_id, fact_id, req.model_dump(exclude_none=True))
         except (CORR.CorrectionError, EventError, ValueError) as exc:
-            raise HTTPException(422, str(exc))
+            raise HTTPException(422, str(exc)) from exc
 
 
     @app.post("/api/ledger/verify")
@@ -265,13 +294,13 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
         try:
             ans = run_baseline(facts, llm)
         except Exception as exc:                                  # no model reachable: say so, never invent an answer
-            raise HTTPException(503, f"ordinary model unavailable: {exc}")
+            raise HTTPException(503, f"ordinary model unavailable: {exc}") from exc
         body = {**ans, "label": "ordinary AI: same facts, no templates, no checks"}
         bus.record(run_id, "run", body, "baseline")
         return {**body, "cached": False}
 
     @app.post("/api/runs/{run_id}/approval")
-    def approval(run_id: str, req: ApprovalReq):
+    def approval(run_id: str, req: ApprovalReq, prof: dict = Depends(require_profile)):
         if not RUN_ID_RE.match(run_id) or ledger.run(run_id) is None:
             raise HTTPException(404, "unknown run")
         if req.decision not in ("approved", "rejected"):

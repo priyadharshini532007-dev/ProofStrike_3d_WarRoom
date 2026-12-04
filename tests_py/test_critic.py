@@ -1,5 +1,5 @@
 """tests_py/test_critic.py - REQ-CRIT-001: objections only with evidence."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from agents.critic import objections_for
 from core.gate import Gate
@@ -15,7 +15,7 @@ def g():
     f = base_facts()
     for rid, rf in R.facts.items():
         f[rid] = rf.model_dump(mode="json")
-    return Gate(f, R, RunIds(), image_hash=IMAGE_HASH, now=datetime(2026, 12, 4, 12, tzinfo=timezone.utc)), f
+    return Gate(f, R, RunIds(), image_hash=IMAGE_HASH, now=datetime(2026, 12, 4, 12, tzinfo=UTC)), f
 
 
 def test_rule_objection():

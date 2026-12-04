@@ -1,13 +1,13 @@
 """tests_py/test_account.py + test_player_source - REQ-SRC-001..004 with a mocked API transport (no network)."""
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
 from sources import account as A
 
-NOW = datetime(2026, 12, 4, 15, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 4, 15, 0, tzinfo=UTC)
 PLAYER = {"tag": "#2PP", "name": "test", "townHallLevel": 14,
           "heroes": [{"name": "Archer Queen", "level": 90, "maxLevel": 95, "village": "home"},
                      {"name": "Battle Machine", "level": 30, "maxLevel": 35, "village": "builderBase"}],
@@ -73,7 +73,7 @@ def test_private_warlog():
     api = api_with(lambda r: httpx.Response(403, json={"reason": "accessDenied.privateWarLog"}))
     with pytest.raises(A.PrivateWarLog):
         api.get_current_war("#2PP")
-    f = A.player_entered_war_start(datetime(2026, 12, 5, 12, tzinfo=timezone.utc), A.FactIds())
+    f = A.player_entered_war_start(datetime(2026, 12, 5, 12, tzinfo=UTC), A.FactIds())
     assert f.source == "player-entered" and f.kind == "war.start"
 
 

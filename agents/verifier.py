@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
 
 from agents.llm import LLM, LLMUnavailable, NotIndependent, parse_json
 from core.schemas import Claim
@@ -20,7 +19,7 @@ PROMPT = (Path(__file__).resolve().parent / "prompts" / "verifier.txt").read_tex
 VOTES = ("supported", "not_supported", "cant_tell")
 
 
-def vote(claim: Claim, facts: dict, llm: LLM, tactician_provider: Optional[str]) -> tuple[Optional[str], Optional[str], str]:
+def vote(claim: Claim, facts: dict, llm: LLM, tactician_provider: str | None) -> tuple[str | None, str | None, str]:
     cited = {i: {k: facts[i].get(k) for k in ("kind", "subject", "value", "status", "detection")}
              for i in claim.cites if i in facts}
     user = ("FACTS:\n" + json.dumps(cited, sort_keys=True) + "\n\nCLAIM:\n" +

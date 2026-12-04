@@ -12,7 +12,6 @@ DetectorUnavailable; nothing in Proofstrike substitutes fake detections for a li
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 from core.canonical import sha256_hex
 
@@ -26,7 +25,7 @@ class DetectorUnavailable(RuntimeError):
 
 
 class Detector:
-    def __init__(self, weights: Optional[Path] = None):
+    def __init__(self, weights: Path | None = None):
         weights = Path(weights or WEIGHTS)
         if not weights.exists():
             raise DetectorUnavailable(f"no detector weights at {weights} (BLK-002: label data, then vision/train.py)")

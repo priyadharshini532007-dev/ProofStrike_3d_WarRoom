@@ -24,9 +24,10 @@ import json
 import os
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any
 
 from core.canonical import GENESIS_HASH, canonical_json, hash_record
 
@@ -37,6 +38,7 @@ DEFAULT_STORE = ROOT / "store"
 KINDS = (
     "fact", "claim", "verdict", "receipt", "correction", "claim_flip", "run", "rules_load", "image",
     "objection", "vote", "plan", "ranges", "verify", "approval",
+    "stage", "message", "tool", "tracks", "strategy", "simulation", "outcome", "decision", "world", "profile",
 )
 
 PROOF_WORDING = ("The hash chain proves the record was not changed after it was written. "
@@ -70,7 +72,7 @@ class LedgerError(RuntimeError):
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def line_hash(line: dict) -> str:
@@ -145,7 +147,7 @@ class Ledger:
 
     # ------------------------------------------------------------ writing
 
-    def append(self, kind: str, body: Any, *, run_id: Optional[str] = None, ref: Optional[str] = None) -> dict:
+    def append(self, kind: str, body: Any, *, run_id: str | None = None, ref: str | None = None) -> dict:
         """Append one record. Returns the full line (with seq, prev_hash, hash)."""
         if kind not in KINDS:
             raise LedgerError(f"unknown ledger kind {kind!r}")
@@ -228,7 +230,7 @@ class Ledger:
         rows = self.db.execute("SELECT * FROM runs ORDER BY started_at DESC, run_id DESC")
         return [dict(r) for r in rows]
 
-    def run(self, run_id: str) -> Optional[dict]:
+    def run(self, run_id: str) -> dict | None:
         row = self.db.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
         return dict(row) if row else None
 
@@ -253,7 +255,7 @@ class Ledger:
                     out.append(line)
         return out
 
-    def line(self, seq: int) -> Optional[dict]:
+    def line(self, seq: int) -> dict | None:
         row = self.db.execute("SELECT * FROM ledger WHERE seq=?", (seq,)).fetchone()
         if row is None:
             return None
@@ -261,11 +263,11 @@ class Ledger:
         d["body"] = json.loads(d["body"])
         return d
 
-    def by_hash(self, h: str) -> Optional[dict]:
+    def by_hash(self, h: str) -> dict | None:
         row = self.db.execute("SELECT seq FROM ledger WHERE hash=?", (h,)).fetchone()
         return self.line(row["seq"]) if row else None
 
-    def fact(self, fact_id: str) -> Optional[dict]:
+    def fact(self, fact_id: str) -> dict | None:
         row = self.db.execute("SELECT * FROM facts WHERE id=?", (fact_id,)).fetchone()
         if row is None:
             return None
@@ -274,7 +276,7 @@ class Ledger:
         d["detection"] = json.loads(d["detection"]) if d["detection"] else None
         return d
 
-    def facts(self, run_id: Optional[str] = None, prefix: Optional[str] = None) -> list[dict]:
+    def facts(self, run_id: str | None = None, prefix: str | None = None) -> list[dict]:
         q, args = "SELECT id FROM facts WHERE 1=1", []
         if run_id is not None:
             q += " AND (run_id=? OR run_id IS NULL)"

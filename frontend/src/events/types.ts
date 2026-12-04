@@ -10,7 +10,20 @@ export type EventType =
   | "run.started" | "agent.started" | "agent.progress" | "scout.detection_done" | "scout.correction"
   | "grid.ranges_ready" | "facts.recorded" | "tactician.claim" | "critic.objection" | "verifier.vote"
   | "gate.verdict" | "plan.reviewed" | "ledger.appended" | "receipt.ready" | "ledger.verify" | "agent.done"
-  | "run.error" | "run.finished" | "human.approval";
+  | "run.error" | "run.finished" | "human.approval"
+  | "pipeline.stage" | "agent.message" | "agent.tool" | "scout.tracks" | "strategy.candidates" | "strategy.decision"
+  | "simulation.result" | "outcome.recorded";
+
+export type Who = AgentKey | "system" | "user";
+export interface StagePayload { stage: number; name: string; status: "done" | "skipped" | "failed"; detail: string; agent?: Who; data?: Record<string, unknown> }
+export interface MessagePayload { from: Who; to: Who | "all"; kind: "task" | "observation" | "proposal" | "challenge" | "revision" | "approval" | "rejection"; text: string; refs?: string[] }
+export interface ToolPayload { agent: AgentKey; tool: string; ok: boolean; ms: number; summary: string }
+export interface TracksPayload { method: string; frames: number[]; summary: Record<"visible" | "inferred" | "uncertain" | "unidentified", number>; tracks: { track_id: string; cls: string; status: string; frames_seen?: number; frames_total?: number; mean_conf?: number }[] }
+export interface CandidateRow { rank: number; style: "ground" | "air"; side: string; predicted_pct: number; side_cover?: number; mean_cover?: number; defences?: number; housing?: number; spell_space?: number }
+export interface CandidatesPayload { note: string; mapping: { hall: number; mapped: number; skipped: number }; candidates: CandidateRow[]; model: { n: number; mae: number | null } }
+export interface DecisionPayload { style: string; side: string; predicted_pct: number; result: "approved" | "rejected"; reason: string; checks: Record<string, number> }
+export interface SimulationPayload { style: string; side: string; stars: number; pct: number; time_s: number; note: string }
+export interface OutcomePayload { source: "simulation" | "reported"; predicted_pct: number; actual_pct: number; actual_stars?: number | null; abs_error: number; model: any; note?: string }
 
 export interface Envelope<P = any> {
   v: 1;

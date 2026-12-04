@@ -14,7 +14,7 @@ Field names must stay in line with contracts/events.schema.json; tests_py/test_s
 """
 
 from datetime import datetime
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -58,7 +58,7 @@ class Detection(Strict):
     tile: tuple[int, int]          # top-left tile of the footprint, 0..43
     size: int = Field(ge=1, le=6)  # footprint in tiles
     conf: float = Field(ge=0.0, le=1.0)
-    box_px: Optional[tuple[float, float, float, float]] = None
+    box_px: tuple[float, float, float, float] | None = None
 
     @model_validator(mode="after")
     def tile_inside_grid(self):
@@ -77,7 +77,7 @@ class Fact(Strict):
     source: FactSource
     fetched_at: datetime
     status: FactStatus
-    detection: Optional[Detection] = None   # only for B- facts
+    detection: Detection | None = None   # only for B- facts
 
     @model_validator(mode="after")
     def detection_only_on_base_facts(self):
@@ -98,8 +98,8 @@ class Claim(Strict):
     args: dict
     cites: list[str]
     text: str
-    path_tiles: Optional[list[tuple[int, int]]] = None
-    revision_of: Optional[str] = Field(default=None, pattern=CLAIM_ID_PATTERN)
+    path_tiles: list[tuple[int, int]] | None = None
+    revision_of: str | None = Field(default=None, pattern=CLAIM_ID_PATTERN)
 
 
 class Verdict(Strict):
@@ -107,10 +107,10 @@ class Verdict(Strict):
     id: str = Field(pattern=VERDICT_ID_PATTERN)
     claim: str = Field(pattern=CLAIM_ID_PATTERN)
     template_expr: str                       # e.g. "count(air_defense, bottom) = 3"
-    recomputed: Optional[str]                # e.g. "count(air_defense, bottom) = 0"; None for opinion
+    recomputed: str | None                # e.g. "count(air_defense, bottom) = 0"; None for opinion
     code_check: Literal["agree", "disagree", "not_checkable", "contested", "stale"]
-    verifier_vote: Optional[Literal["supported", "not_supported", "cant_tell"]] = None
-    verifier_provider: Optional[str] = None
+    verifier_vote: Literal["supported", "not_supported", "cant_tell"] | None = None
+    verifier_provider: str | None = None
     result: Literal["accepted", "struck", "disputed"]
     reason: str
     checked_facts: list[str]

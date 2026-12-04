@@ -1,8 +1,8 @@
 """tests_py/test_scout.py - REQ-SCOUT-003/007/008/011/012 with synthetic detector output (the real detector is BLK-002)."""
 import pytest
 
-from app.events import EventBus
 from agents import scout as S
+from app.events import EventBus
 from core.canonical import sha256_hex
 from core.ids import RunIds
 from rules import load_rules
