@@ -16,4 +16,5 @@ OK  ledger.verify          agents\loop.py, app\main.py
 OK  agent.done             agents\critic.py, agents\loop.py, agents\reviewer.py, agents\scout.py
 OK  run.error              agents\loop.py
 OK  run.finished           agents\loop.py
-18/18 event types emitted; publishers: ['app\\events.py']
+OK  human.approval         app\main.py
+19/19 event types emitted; publishers: ['app\\events.py']

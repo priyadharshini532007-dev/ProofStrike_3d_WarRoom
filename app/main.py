@@ -20,6 +20,11 @@ Routes
   POST /api/facts/{id}/correct           {run_id, kind, cls?, tile?, box_px?} one-tap correction + re-check
   POST /api/ledger/verify                {run_id?} re-verify the whole chain (+ ledger.verify event for that run)
   GET  /api/receipts/{hash}/verify       recompute one receipt
+  POST /api/runs/{id}/baseline           the "ordinary AI" answer on the same facts, no templates, no gate (REQ-WEB-013);
+                                         computed once, written to the ledger (kind run), then returned from there
+  GET  /api/ledger/lines                 every ledger line, for the browser's own chain recompute (REQ-LED-004)
+  POST /api/runs/{id}/approval           {decision: approved|rejected, note?} the person's final call on a finished,
+                                         reviewed plan; written to the ledger first, then a human.approval event
   GET  /prep  /verify                    guide routes: latest run summary / verify result
   GET  /village  /live                   stretch X2 / X3: 501 NOT BUILT (honest, never faked)
 Nothing here sends input to the game, reads its memory, or asks for a game login (REQ-SAFE-001).
@@ -43,6 +48,7 @@ from agents.loop import RunInputs, run_pipeline
 from app import corrections as CORR
 from app.events import EventBus, EventError, RUN_ID_RE, make_router
 from core.ledger import PROOF_WORDING, Ledger
+from eval.baseline_chatbot import baseline as run_baseline
 from core.receipt import verify_receipt
 from rules import load_rules
 from sources import account as ACC
@@ -74,6 +80,10 @@ class Correction(BaseModel):
 
 class VerifyReq(BaseModel):
     run_id: Optional[str] = None
+
+class ApprovalReq(BaseModel):
+    decision: str
+    note: Optional[str] = None
 
 
 def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, detector_factory=None) -> FastAPI:
@@ -108,7 +118,9 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
     def rules_info():
         return {"version": rules.version, "hash": rules.hash, "stale_banner": rules.stale_banner,
                 "provisional": rules.provisional,
-                "contested": [i for i, e in rules.entries.items() if e["status"] == "contested"]}
+                "contested": [i for i, e in rules.entries.items() if e["status"] == "contested"],
+                "entries": {i: {k: e.get(k) for k in ("rule", "subject", "value", "unit", "min", "status", "sources", "note")}
+                            for i, e in rules.entries.items()}}
 
 
     @app.post("/api/account")
@@ -134,10 +146,19 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
             raise HTTPException(422, str(exc))
         return {"mode": "typed", "facts": [f.model_dump(mode="json") for f in facts]}
 
+    det_cache: dict = {}
+
+    def get_detector():
+        """One detector per process: loading the weights takes seconds, so it is not repeated per upload."""
+        if "d" not in det_cache:
+            det_cache["d"] = detector_factory()
+        return det_cache["d"]
+
     @app.post("/api/runs", status_code=202)
-    async def start_run(screenshot: UploadFile = File(...), th_level: int = Form(...),
-                        account: str = Form("{}"), taps: str = Form("")):
-        raw = await screenshot.read()
+    def start_run(screenshot: UploadFile = File(...), th_level: int = Form(...),
+                  account: str = Form("{}"), taps: str = Form("")):
+        # a plain def: FastAPI runs it on a worker thread, so detection never blocks the SSE stream
+        raw = screenshot.file.read()
         if not raw or len(raw) > 15 * 1024 * 1024:
             raise HTTPException(413, "screenshot missing or larger than 15 MB")
         try:
@@ -145,7 +166,7 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
         except ValueError as exc:
             raise HTTPException(422, str(exc))
         try:
-            det = detector_factory()
+            det = get_detector()
         except DetectorUnavailable as exc:
             raise HTTPException(503, f"detector not available: {exc}")
         acct = json.loads(account or "{}")
@@ -213,6 +234,53 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
         if row is None:
             raise HTTPException(404, "unknown receipt")
         return verify_receipt(ledger, json.loads(row["body"]))
+
+    @app.get("/api/ledger/lines")
+    def ledger_lines():
+        return {"lines": ledger.read_lines(), "proof_wording": PROOF_WORDING}
+
+    @app.post("/api/runs/{run_id}/baseline")
+    def baseline(run_id: str):
+        if not RUN_ID_RE.match(run_id) or ledger.run(run_id) is None:
+            raise HTTPException(404, "unknown run")
+        row = ledger.db.execute("SELECT body FROM ledger WHERE run_id=? AND kind='run' AND ref='baseline' "
+                                "ORDER BY seq DESC LIMIT 1", (run_id,)).fetchone()
+        if row:
+            return {**json.loads(row["body"]), "cached": True}
+        facts = {f["id"]: f for f in ledger.facts(run_id)}
+        if not any(i.startswith("B-") for i in facts):
+            raise HTTPException(409, "this run has no base facts yet")
+        try:
+            ans = run_baseline(facts, llm)
+        except Exception as exc:                                  # no model reachable: say so, never invent an answer
+            raise HTTPException(503, f"ordinary model unavailable: {exc}")
+        body = {**ans, "label": "ordinary AI: same facts, no templates, no checks"}
+        bus.record(run_id, "run", body, "baseline")
+        return {**body, "cached": False}
+
+    @app.post("/api/runs/{run_id}/approval")
+    def approval(run_id: str, req: ApprovalReq):
+        if not RUN_ID_RE.match(run_id) or ledger.run(run_id) is None:
+            raise HTTPException(404, "unknown run")
+        if req.decision not in ("approved", "rejected"):
+            raise HTTPException(422, "decision must be 'approved' or 'rejected'")
+        if req.note is not None and len(req.note) > 500:
+            raise HTTPException(422, "note is longer than 500 characters")
+        run = ledger.run(run_id)
+        if run.get("status") != "finished" or not run.get("receipt_hash"):
+            raise HTTPException(409, "the run has not finished review yet; nothing to approve")
+        if ledger.db.execute("SELECT 1 FROM ledger WHERE run_id=? AND kind='approval'", (run_id,)).fetchone():
+            raise HTTPException(409, "this run already has a decision; start a new run to decide again")
+        plan = ledger.db.execute("SELECT body FROM ledger WHERE run_id=? AND kind='plan' ORDER BY seq DESC LIMIT 1",
+                                 (run_id,)).fetchone()
+        counts = json.loads(plan["body"])["counts"] if plan else {"accepted": 0, "struck": 0, "disputed": 0}
+        payload = {"decision": req.decision, "receipt_hash": run["receipt_hash"], **{k: int(counts.get(k, 0)) for k in
+                   ("accepted", "struck", "disputed")}}
+        if req.note:
+            payload["note"] = req.note
+        env = bus.emit(run_id, "human.approval", "system", payload,
+                       record=("approval", dict(payload, run_id=run_id), run_id))
+        return {"ok": True, "event": env}
 
     @app.get("/prep")
     def prep():

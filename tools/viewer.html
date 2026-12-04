@@ -14,7 +14,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proofstrike GLB Viewer</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #05070D; color: #c9d4e5; font: 12px/1.4 Consolas, monospace; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070D; color: #c9d4e5; font: 12px/1.4 Consolas, monospace; }
+  canvas { display: block; }
   #info { position: absolute; top: 8px; left: 8px; max-width: 46vw; max-height: 90vh; overflow: auto;
           background: rgba(11, 20, 38, 0.85); padding: 8px 10px; border: 1px solid #1C2433; white-space: pre; }
 </style>
@@ -76,11 +77,36 @@ for (const file of files) {
     loaded += 1;
     info.textContent = report.join("\n") + `\n\nloaded ${loaded}/${files.length}`;
     window.__viewerReady = loaded === files.length;
+    if (window.__viewerReady) fitLimits();
     if (window.__viewerReady && camName) useExportedCamera(camName);
   }, undefined, (err) => {
     info.textContent = `LOAD ERROR ${file}: ${err.message || err}`;
     console.error("GLB load failed", file, err);
   });
+}
+
+// Zoom limits from the loaded scene's size, so zooming out never passes the far clip plane (blank screen).
+const sceneBox = new THREE.Box3();
+const sceneCentre = new THREE.Vector3();
+let sceneRadius = 5;
+function fitLimits() {
+  scene.updateMatrixWorld(true);
+  sceneBox.setFromObject(scene);
+  if (sceneBox.isEmpty()) return;
+  window.__viewer = { scene, camera, controls, sceneBox };
+  sceneRadius = sceneBox.getBoundingSphere(new THREE.Sphere()).radius;
+  sceneBox.getCenter(sceneCentre);
+  controls.minDistance = sceneRadius * 0.02;
+  const size = sceneBox.getSize(new THREE.Vector3());
+  controls.maxDistance = Math.min(size.x, size.z) * 0.5 * 0.85;   // the room is round: stay inside its outer wall
+  camera.near = sceneRadius * 0.001;
+  camera.far = sceneRadius * 10;
+  camera.updateProjectionMatrix();
+  if (!camName) {
+    controls.target.copy(sceneCentre);
+    camera.position.copy(sceneCentre).add(new THREE.Vector3(1, 0.8, 1).normalize().multiplyScalar(sceneRadius * 1.6));
+  }
+  controls.update();
 }
 
 function useExportedCamera(name) {
@@ -92,7 +118,9 @@ function useExportedCamera(name) {
   camera.fov = src.fov;
   camera.updateProjectionMatrix();
   const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-  controls.target.copy(camera.position).addScaledVector(forward, 20);
+  // orbit around the point on the view line nearest the scene centre (the island), not an arbitrary point ahead
+  const t = Math.max(1, sceneCentre.clone().sub(camera.position).dot(forward));
+  controls.target.copy(camera.position).addScaledVector(forward, t);
   controls.update();
   window.__viewerCamera = name;
 }

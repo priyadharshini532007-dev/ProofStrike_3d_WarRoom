@@ -1,9 +1,9 @@
 """
-tools/event_coverage.py - every one of the 18 contract event types is emitted by backend code (REQ-EVT-006).
+tools/event_coverage.py - every contract event type is emitted by backend code (REQ-EVT-006).
 
 Reads the type enum from contracts/events.schema.json, then searches agents/, core/, app/ for an emit of each
 type string. Also checks that app/events.py is the only module that publishes to subscribers.
-Exit 0 when 18/18 are covered.
+Exit 0 when every type is covered.
 """
 import json
 import re

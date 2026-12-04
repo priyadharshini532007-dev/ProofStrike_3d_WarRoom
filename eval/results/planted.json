@@ -63,22 +63,22 @@
   {
    "id": "P-12",
    "result": "struck",
-   "reason": "path enters B-002's range (9 tiles, R-013) at 2 tiles, first (16, 18) [R-013 provisional]"
+   "reason": "path enters B-002's range (9 tiles, R-013) at 2 tiles, first (16, 18)"
   },
   {
    "id": "P-13",
    "result": "struck",
-   "reason": "path enters B-003's range (9 tiles, R-013) at 2 tiles, first (23, 23) [R-013 provisional]"
+   "reason": "path enters B-003's range (9 tiles, R-013) at 2 tiles, first (23, 23)"
   },
   {
    "id": "P-14",
    "result": "struck",
-   "reason": "path stays outside B-006's range (10 tiles, R-012) [R-012 provisional]"
+   "reason": "path stays outside B-006's range (10 tiles, R-012)"
   },
   {
    "id": "P-15",
    "result": "struck",
-   "reason": "7 defences cover tile (22, 22) (B-002, B-003, B-013, B-016, B-018, B-022, B-023) [R-010 provisional; R-011 provisional; R-013 provisional; R-014 provisional]"
+   "reason": "7 defences cover tile (22, 22) (B-002, B-003, B-013, B-016, B-018, B-022, B-023)"
   },
   {
    "id": "P-16",
@@ -88,12 +88,12 @@
   {
    "id": "P-17",
    "result": "struck",
-   "reason": "Rules Pack rp-2026.12.04-a: range = 9 [R-010 provisional]"
+   "reason": "Rules Pack rp-2026.12.04-b: range = 9"
   },
   {
    "id": "P-18",
    "result": "struck",
-   "reason": "Rules Pack rp-2026.12.04-a: footprint = 2 [R-005 provisional]"
+   "reason": "Rules Pack rp-2026.12.04-b: footprint = 2"
   },
   {
    "id": "P-19",

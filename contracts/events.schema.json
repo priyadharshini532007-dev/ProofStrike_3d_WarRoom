@@ -51,7 +51,8 @@
         "ledger.verify",
         "agent.done",
         "run.error",
-        "run.finished"
+        "run.finished",
+        "human.approval"
       ]
     },
     "agent": {
@@ -399,6 +400,22 @@
         "properties": {
           "payload": {
             "$ref": "#/$defs/run_finished"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "human.approval"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/human_approval"
           }
         }
       }
@@ -955,7 +972,8 @@
             "vote",
             "plan",
             "ranges",
-            "verify"
+            "verify",
+            "approval"
           ]
         },
         "hash": {
@@ -1078,6 +1096,45 @@
               "type": "null"
             }
           ]
+        }
+      }
+    },
+    "human_approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision",
+        "receipt_hash",
+        "accepted",
+        "struck",
+        "disputed"
+      ],
+      "description": "the person's final decision on a reviewed plan, made after seeing the evidence; recorded in the ledger",
+      "properties": {
+        "decision": {
+          "enum": [
+            "approved",
+            "rejected"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "receipt_hash": {
+          "$ref": "#/$defs/hash"
+        },
+        "accepted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "struck": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "disputed": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     }

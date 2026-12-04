@@ -36,7 +36,7 @@ DEFAULT_STORE = ROOT / "store"
 # Must match contracts/events.schema.json $defs.ledger_appended.kind
 KINDS = (
     "fact", "claim", "verdict", "receipt", "correction", "claim_flip", "run", "rules_load", "image",
-    "objection", "vote", "plan", "ranges", "verify",
+    "objection", "vote", "plan", "ranges", "verify", "approval",
 )
 
 PROOF_WORDING = ("The hash chain proves the record was not changed after it was written. "

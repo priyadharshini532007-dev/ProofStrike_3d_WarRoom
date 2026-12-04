@@ -26,3 +26,7 @@ art/video/capture/
 art/video/*.mp4
 art/video/narration.json
 art/video/slides/
+data/hf_yolo/
+models/*.pt
+runs/
+eval/results/detector_pred/

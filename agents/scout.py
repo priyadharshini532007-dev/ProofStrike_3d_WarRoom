@@ -34,6 +34,7 @@ ASSET_OF = {  # detector class -> scene asset / footprint class (contracts/scene
     "mortar": "generic_defense", "wizard_tower": "generic_defense", "x_bow": "generic_defense",
     "scattershot": "generic_defense", "eagle_artillery": "generic_defense", "clan_castle": "generic_building",
     "other_building": "generic_building",
+    "bomb_tower": "generic_defense", "air_sweeper": "generic_defense", "hero_pad": "generic_building",
 }
 THREATS = ("inferno_tower", "scattershot", "air_defense", "clan_castle")
 COUNT_CHECKED = ("town_hall", "air_defense", "inferno_tower", "archer_tower", "cannon")

@@ -1,0 +1,5 @@
+dist/index.html                      0.38 kB │ gzip:   0.27 kB
+dist/assets/index-BIJQDhnu.css       5.77 kB │ gzip:   1.90 kB
+dist/assets/index--DkvWN-h.js      412.14 kB │ gzip: 124.59 kB
+dist/assets/WarRoom-CpLEy6FV.js  1,151.37 kB │ gzip: 316.23 kB
+[32m✓ built in 1.10s[39m

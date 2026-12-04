@@ -23,7 +23,7 @@
       "affects": [
         "REQ-SCOUT-001"
       ],
-      "detail": "Guide D5: public sets keremberke/clash-of-clans-object-detection (HF, CC BY 4.0, 125 img, 16 classes) and Roboflow find-this-base (CC BY 4.0) stop at TH13; own current screenshots (~300 target, >=3 TH levels, >=4 sceneries) are needed. clash-of-clans-vision dataset licence still unverified.",
+      "detail": "Guide D5: public sets keremberke/clash-of-clans-object-detection (HF, CC BY 4.0, 125 img, 16 classes) and Roboflow find-this-base (CC BY 4.0) stop at TH13; own current screenshots (~300 target, >=3 TH levels, >=4 sceneries) are needed. clash-of-clans-vision dataset licence still unverified. 2026-12-04: partly eased - a first detector was trained on the public CC BY set (125 TH13 screenshots); recall is weak for most classes and archer towers / walls are not labelled. Own labelled screenshots are still needed.",
       "needs": "Re-check the two CC BY dataset pages on the day; user's own labelled screenshots",
       "status": "open"
     },
@@ -71,7 +71,8 @@
       ],
       "detail": "2026-12-04: clashofclans.fandom.com returned HTTP 402 on every page. 17 values are provisional (read: null); every verdict that uses one is labelled.",
       "needs": "A person checks each value in game or on the wiki, fills in 'read', sets confirmed",
-      "status": "open"
+      "status": "closed",
+      "resolution": "2026-12-04: every wiki page opened in a real browser and read. 22 values confirmed; 2 were wrong and fixed (Inferno Tower TH12 count 2->3; Archer Tower TH9/TH10 counts 7/8->6/7). Clan Castle trigger radius is contested (wiki table 13, wiki text 12; plans use 13). Town Hall weapon range stays unknown (no template uses it). Hero-in-CWL rule stays contested. Not re-checked in game."
     }
   ],
   "requirements": [
@@ -89,8 +90,8 @@
       "contract": "-",
       "test": "tools/req_audit.py --check",
       "evidence": [
-        "governance/requirements.json",
-        "governance/evidence/req_audit.txt"
+        "governance/evidence/req_audit.txt",
+        "governance/requirements.json"
       ]
     },
     {
@@ -140,12 +141,15 @@
       "deps": [
         "REQ-EVT-001"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "fixtures/dev/*.jsonl validated by contracts/events.schema.json",
       "frontend": "src/events/bus.ts source switch",
       "contract": "contracts/events.schema.json",
       "test": "tests/fixture_contract.test.ts: fixtures validate; components import no fixture module",
-      "evidence": null
+      "evidence": [
+        "frontend/src/events/bus.ts"
+      ],
+      "note": "dev-fixture source exists and refuses non-DEV run ids / non-dev_fixture mode; no fixture files written yet"
     },
     {
       "id": "REQ-GOV-005",
@@ -251,12 +255,16 @@
       "deps": [
         "REQ-LED-002"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "src/ledger/verifyChain.ts",
       "contract": "ledger.appended",
       "test": "tests/verifyChain.test.ts (same vectors as Python)",
-      "evidence": null
+      "evidence": [
+        "frontend/src/ledger/verifyChain.test.ts",
+        "frontend/src/ledger/verifyChain.ts",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-LED-005",
@@ -327,13 +335,16 @@
       "stage": "M2b",
       "priority": "P0",
       "deps": [],
-      "status": "implemented",
+      "status": "verified",
       "backend": "rules/rules_pack.yaml, rules/load_rules.py (R-xxx facts)",
       "frontend": "ui/EvidenceDrawer.tsx rule source",
       "contract": "grid.ranges_ready",
       "test": "tests_py/test_rules_pack.py (every entry has source+date; footprints == scene_contract)",
-      "evidence": null,
-      "note": "loader + checks verified; 17 game values provisional until a person checks them at the source (BLK-006)"
+      "evidence": [
+        "rules/rules_pack.yaml",
+        "tests_py/test_rules_pack.py::test_lookups",
+        "tests_py/test_rules_pack.py::test_record_rules"
+      ]
     },
     {
       "id": "REQ-SCOUT-001",
@@ -345,14 +356,18 @@
       "deps": [
         "REQ-CORE-001"
       ],
-      "status": "blocked",
+      "status": "implemented",
       "backend": "vision/train.py, vision/detect.py, agents/scout.py",
       "frontend": "three/Battlefield.tsx",
       "contract": "scout.detection_done",
       "test": "tests_py/test_scout.py + eval/detector_eval.py (mAP on held-out set)",
-      "evidence": null,
+      "evidence": [
+        "governance/evidence/backend/detector_eval.json",
+        "governance/evidence/backend/train_run.json",
+        "models/detector.pt (git-ignored)"
+      ],
       "notes": "Blocked by BLK-002, BLK-005. Must be a trained model; a hard-coded layout never satisfies this.",
-      "note": "BLK-002: detector code (vision/detect.py, vision/train.py) ready; no labelled data or weights"
+      "note": "detector trained on the public CC BY set (88 train / 24 val / 13 test, TH13 only): test recall at conf>=0.40 town hall 0.92, inferno 0.85, cannon 0.60, mortar 0.57, most others <0.25; archer tower and wall not labelled in the set. Weak; own screenshots still needed (BLK-002)"
     },
     {
       "id": "REQ-SCOUT-002",
@@ -720,12 +735,15 @@
       "deps": [
         "REQ-WEB-002"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "fallback/Blueprint2D.tsx",
       "contract": "reducer state",
       "test": "tests/smoke.spec.ts ?mode=2d",
-      "evidence": null
+      "evidence": [
+        "frontend/src/fallback/Blueprint2D.tsx",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-SAFE-001",
@@ -768,12 +786,15 @@
       "stage": "ALL",
       "priority": "P0",
       "deps": [],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "art/ASSET_MANIFEST.json",
       "frontend": "ui/Disclaimer.tsx",
       "contract": "-",
       "test": "manifest audit + smoke.spec.ts disclaimer visible",
-      "evidence": null
+      "evidence": [
+        "frontend/src/App.tsx"
+      ],
+      "note": "disclaimer in the web footer; all 3D buildings are original Blender models; held-out screenshots used only locally for testing (public/_local is git-ignored)"
     },
     {
       "id": "REQ-SAFE-004",
@@ -880,12 +901,15 @@
       "deps": [
         "REQ-EVT-004"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "app/events.py",
       "frontend": "src/events/bus.ts",
       "contract": "seq",
       "test": "tests/reducer.test.ts dup + gap",
-      "evidence": null
+      "evidence": [
+        "frontend/src/events/bus.test.ts",
+        "frontend/src/state/warroom.test.ts"
+      ]
     },
     {
       "id": "REQ-EVT-006",
@@ -941,8 +965,8 @@
       "contract": "-",
       "test": "w0_test_01.png inspected + viewer screenshot, 0 console errors",
       "evidence": [
-        "art/renders/w0_test_01.png",
         "art/glb/test_cube.glb",
+        "art/renders/w0_test_01.png",
         "governance/evidence/W0.md"
       ]
     },
@@ -999,10 +1023,10 @@
       "contract": "environment names",
       "test": "w3 renders + qc_notes round",
       "evidence": [
-        "art/renders/w3_threequarter_01.png",
-        "art/renders/w3_threequarter_02.png",
+        "art/blend/checkpoints/proofstrike_w3_02.blend",
         "art/renders/qc_notes.md",
-        "art/blend/checkpoints/proofstrike_w3_02.blend"
+        "art/renders/w3_threequarter_01.png",
+        "art/renders/w3_threequarter_02.png"
       ],
       "notes": " | v2 chamber detail 2026-12-04 (bp_15_chamber_detail.py), renders w9_threequarter_06, w9_establishing_03."
     },
@@ -1022,8 +1046,8 @@
       "contract": "battlefield names",
       "test": "battlefield cam render >= 60% frame + QC",
       "evidence": [
-        "art/renders/w4_battlefield_02.png",
-        "art/renders/qc_notes.md"
+        "art/renders/qc_notes.md",
+        "art/renders/w4_battlefield_02.png"
       ]
     },
     {
@@ -1042,9 +1066,9 @@
       "contract": "assets names",
       "test": "lineup render + triangle counts",
       "evidence": [
-        "art/renders/w5_ps_render_lineupcam_03.png",
         "art/ASSET_MANIFEST.json",
-        "art/renders/qc_notes.md"
+        "art/renders/qc_notes.md",
+        "art/renders/w5_ps_render_lineupcam_03.png"
       ]
     },
     {
@@ -1081,9 +1105,9 @@
       "contract": "per_agent names",
       "test": "5 close-ups + squint test + missing: []",
       "evidence": [
-        "art/renders/w9_threequarter_01.png",
         "art/SCENE_HIERARCHY.md",
-        "art/renders/qc_notes.md"
+        "art/renders/qc_notes.md",
+        "art/renders/w9_threequarter_01.png"
       ],
       "notes": "v2 stations (2026-12-04): full structures per agent, status ring+pylons, projector displays. Rendered (stations_sheet_02). Re-export + glb_check pending, so not re-verified."
     },
@@ -1104,8 +1128,8 @@
       "contract": "PS_NET_*",
       "test": "path spacing check + render",
       "evidence": [
-        "art/renders/w9_overview_02.png",
-        "art/SCENE_HIERARCHY.md"
+        "art/SCENE_HIERARCHY.md",
+        "art/renders/w9_overview_02.png"
       ]
     },
     {
@@ -1125,12 +1149,12 @@
       "contract": "cameras names",
       "test": "five 1080p renders, brightness hierarchy",
       "evidence": [
-        "governance/evidence/w10/final_establishing_02.png",
-        "governance/evidence/w10/final_threequarter_02.png",
+        "art/renders/qc_notes.md",
         "governance/evidence/w10/final_battlefield_02.png",
-        "governance/evidence/w10/final_station_02.png",
+        "governance/evidence/w10/final_establishing_02.png",
         "governance/evidence/w10/final_overview_02.png",
-        "art/renders/qc_notes.md"
+        "governance/evidence/w10/final_station_02.png",
+        "governance/evidence/w10/final_threequarter_02.png"
       ],
       "notes": "Five cameras rendered 1920x1080 (shadow pool fixed). Squint test done: battlefield brightest; floor rings nearly as bright - open tuning note for W11. | Reopened 2026-12-04: battlefield v2 changed the scene; re-export, glb_check and final renders must be redone."
     },
@@ -1150,10 +1174,10 @@
       "contract": "art/SCENE_HIERARCHY.md",
       "test": "90 degree rotation render",
       "evidence": [
+        "art/SCENE_HIERARCHY.md",
         "governance/evidence/w10/pivot_rotation.txt",
         "governance/evidence/w10/rot90_station_02.png",
-        "governance/evidence/w10/rot90_threequarter_02.png",
-        "art/SCENE_HIERARCHY.md"
+        "governance/evidence/w10/rot90_threequarter_02.png"
       ],
       "notes": "Pivots within 0.0000 m of intended axes; 90-degree rotation renders made."
     },
@@ -1175,8 +1199,8 @@
       "evidence": [
         "art/EXPORT_REPORT.md",
         "governance/evidence/w10/glb_check.md",
-        "governance/evidence/w10/viewer_threequarter.jpg",
-        "governance/evidence/w10/viewer_establishing.jpg"
+        "governance/evidence/w10/viewer_establishing.jpg",
+        "governance/evidence/w10/viewer_threequarter.jpg"
       ],
       "notes": "Re-exported 2026-12-04 after battlefield/station/chamber v2: glb_check PASS (0 errors, 74/74 names). Status kept implemented until the three.js light-parity check in W11."
     },
@@ -1203,12 +1227,16 @@
       "stage": "W11",
       "priority": "P1",
       "deps": [],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "frontend/",
       "contract": "-",
       "test": "npm run build",
-      "evidence": null
+      "evidence": [
+        "frontend/package.json",
+        "frontend/vite.config.ts",
+        "governance/evidence/web_build.txt"
+      ]
     },
     {
       "id": "REQ-WEB-002",
@@ -1220,12 +1248,16 @@
       "deps": [
         "REQ-EVT-001"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "src/state/warroom.ts",
       "contract": "events.schema",
       "test": "tests/reducer.test.ts + grep proof",
-      "evidence": null
+      "evidence": [
+        "frontend/src/state/warroom.test.ts",
+        "frontend/src/state/warroom.ts",
+        "governance/evidence/web_vitest.txt"
+      ]
     },
     {
       "id": "REQ-WEB-003",
@@ -1237,12 +1269,16 @@
       "deps": [
         "REQ-WEB-002"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "-",
       "frontend": "src/events/bus.ts, ui/StatusBar.tsx",
       "contract": "SSE/REST",
       "test": "smoke.spec.ts badge",
-      "evidence": null
+      "evidence": [
+        "frontend/src/events/bus.test.ts",
+        "frontend/src/events/bus.ts"
+      ],
+      "note": "live SSE + gap refetch and recorded replay verified (bus.test.ts, governance/evidence/web_e2e.md); dev-fixture source refuses non-DEV ids but fixtures/dev has no files yet"
     },
     {
       "id": "REQ-WEB-004",
@@ -1255,12 +1291,15 @@
         "REQ-3D-012",
         "REQ-WEB-002"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "three/Battlefield.tsx",
       "contract": "scout.*, grid.ranges_ready",
       "test": "smoke screenshot after scout.detection_done",
-      "evidence": null
+      "evidence": [
+        "frontend/src/three/WarRoom.tsx",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-WEB-005",
@@ -1272,12 +1311,15 @@
       "deps": [
         "REQ-WEB-004"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "three/Routes.tsx",
       "contract": "tactician.claim, critic.objection, gate.verdict",
       "test": "smoke screenshots",
-      "evidence": null
+      "evidence": [
+        "frontend/src/three/WarRoom.tsx",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-WEB-006",
@@ -1289,12 +1331,15 @@
       "deps": [
         "REQ-3D-012"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "three/Stations.tsx",
       "contract": "agent.*",
       "test": "smoke + reducer tests",
-      "evidence": null
+      "evidence": [
+        "frontend/src/three/WarRoom.tsx",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-WEB-007",
@@ -1306,12 +1351,15 @@
       "deps": [
         "REQ-3D-012"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "-",
       "frontend": "three/LedgerBlocks.tsx",
       "contract": "ledger.*",
       "test": "smoke screenshots",
-      "evidence": null
+      "evidence": [
+        "frontend/src/three/WarRoom.tsx"
+      ],
+      "note": "ledger blocks light per ledger.appended (last 12) and pulse green/red on ledger.verify; pulse not filmed"
     },
     {
       "id": "REQ-WEB-008",
@@ -1328,7 +1376,8 @@
       "frontend": "three/Network.tsx",
       "contract": "agent.done/agent.started",
       "test": "reducer-derived handoff test",
-      "evidence": null
+      "evidence": null,
+      "note": "NOT BUILT: the PS_FX_*_Beam hand-off beams and network particles stay hidden"
     },
     {
       "id": "REQ-WEB-009",
@@ -1345,7 +1394,8 @@
       "frontend": "three/CameraRig.tsx",
       "contract": "cameras",
       "test": "smoke 5 shot screenshots",
-      "evidence": null
+      "evidence": null,
+      "note": "NOT BUILT: the app starts from PS_CAM_ThreeQuarter with orbit limits; no 1-5 shot keys or auto-follow"
     },
     {
       "id": "REQ-WEB-010",
@@ -1357,12 +1407,15 @@
       "deps": [
         "REQ-WEB-001"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "-",
       "frontend": "three/Effects.tsx",
       "contract": "-",
       "test": "tier screenshots",
-      "evidence": null
+      "evidence": [
+        "frontend/src/three/WarRoom.tsx"
+      ],
+      "note": "bloom + vignette + high/low quality toggle; bloom is threshold-based, not per-object selective"
     },
     {
       "id": "REQ-WEB-011",
@@ -1374,12 +1427,15 @@
       "deps": [
         "REQ-WEB-002"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "ui/ClaimsPanel.tsx",
       "contract": "claims state",
       "test": "component test",
-      "evidence": null
+      "evidence": [
+        "frontend/src/ui/Panels.tsx",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-WEB-012",
@@ -1391,12 +1447,15 @@
       "deps": [
         "REQ-APP-001"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "app/main.py crops",
       "frontend": "ui/EvidenceDrawer.tsx",
       "contract": "REST",
       "test": "component test",
-      "evidence": null
+      "evidence": [
+        "frontend/src/ui/Panels.tsx",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-WEB-013",
@@ -1408,12 +1467,17 @@
       "deps": [
         "REQ-EVAL-001"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "ui/TwoSystemPanel.tsx",
       "contract": "baseline.json",
       "test": "component test",
-      "evidence": null
+      "evidence": [
+        "app/main.py",
+        "frontend/src/ui/Panels.tsx",
+        "governance/evidence/web_e2e.md",
+        "tests_py/test_api.py::test_baseline_and_rule_sources"
+      ]
     },
     {
       "id": "REQ-WEB-014",
@@ -1426,12 +1490,16 @@
         "REQ-LED-004",
         "REQ-LED-006"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "ui/ReceiptPanel.tsx",
       "contract": "receipt.ready, ledger.verify",
       "test": "component test",
-      "evidence": null
+      "evidence": [
+        "frontend/src/ledger/verifyChain.test.ts",
+        "frontend/src/ledger/verifyChain.ts",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-WEB-015",
@@ -1443,12 +1511,16 @@
       "deps": [
         "REQ-WEB-003"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "-",
       "frontend": "bus.ts, StatusBar.tsx",
       "contract": "SSE",
       "test": "smoke: kill backend mid-run",
-      "evidence": null
+      "evidence": [
+        "frontend/src/state/warroom.test.ts",
+        "frontend/src/ui/Panels.tsx"
+      ],
+      "note": "banner + frozen state on EventSource error; reducer never changes agents on connection events (warroom.test.ts); not tested by cutting a real stream"
     },
     {
       "id": "REQ-WEB-016",
@@ -1460,12 +1532,16 @@
       "deps": [
         "REQ-APP-002"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "-",
       "frontend": "App.tsx",
       "contract": "-",
       "test": "smoke ?mode=2d and missing GLB",
-      "evidence": null
+      "evidence": [
+        "frontend/src/App.tsx",
+        "governance/evidence/web_e2e.md"
+      ],
+      "note": "?mode=2d, no WebGL2, GLB load error, WebGL context loss and the low-FPS prompt all switch to 2D; ?mode=2d checked in the browser"
     },
     {
       "id": "REQ-WEB-017",
@@ -1482,7 +1558,8 @@
       "frontend": "FPS counter",
       "contract": "-",
       "test": "measured FPS report on demo laptop",
-      "evidence": null
+      "evidence": null,
+      "note": "NOT MEASURED: low-FPS prompt appeared in the browser pane while the detector and local model ran; no budget numbers taken"
     },
     {
       "id": "REQ-WEB-018",
@@ -1494,12 +1571,15 @@
       "deps": [
         "REQ-WEB-002"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "ui/DebugCorner.tsx",
       "contract": "envelope",
       "test": "smoke screenshot",
-      "evidence": null
+      "evidence": [
+        "frontend/src/ui/Panels.tsx",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-TEST-001",
@@ -1511,12 +1591,15 @@
       "deps": [
         "REQ-WEB-002"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "tests/reducer.test.ts",
       "contract": "-",
       "test": "npm test",
-      "evidence": null
+      "evidence": [
+        "frontend/src/state/warroom.test.ts",
+        "governance/evidence/web_vitest.txt"
+      ]
     },
     {
       "id": "REQ-TEST-002",
@@ -1533,7 +1616,8 @@
       "frontend": "tests/smoke.spec.ts",
       "contract": "-",
       "test": "npx playwright test",
-      "evidence": null
+      "evidence": null,
+      "note": "NOT BUILT: Playwright is not installed (needs a browser download, ask first)"
     },
     {
       "id": "REQ-DOC-001",
@@ -1575,12 +1659,16 @@
       "deps": [
         "REQ-EVT-007"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "tools/record_run.py",
       "frontend": "bus.ts",
       "contract": "-",
       "test": "rehearsal checklist",
-      "evidence": null
+      "evidence": [
+        "frontend/src/App.tsx",
+        "governance/evidence/web_e2e.md"
+      ],
+      "note": "recorded replay plays offline with the REPLAY label; local Ollama fallback exists; full network-unplugged demo not tried"
     },
     {
       "id": "REQ-DEMO-002",
@@ -1669,9 +1757,12 @@
       "frontend": "-",
       "contract": "YOLO label format",
       "test": "tools/data_report.py counts per class/TH/scenery",
-      "evidence": null,
+      "evidence": [
+        "tests_py/test_import_coco.py",
+        "tools/import_coco.py"
+      ],
       "notes": "Needs BLK-002 / BLK-005.",
-      "note": "tools/data_report.py + vision/prelabel.py done; the ~300 labelled screenshots do not exist yet (BLK-002)"
+      "note": "tools/import_coco.py imported 125 public CC BY screenshots (5,000 boxes, 13 classes); the ~300 own screenshots with archer towers and walls do not exist yet (BLK-002)"
     },
     {
       "id": "REQ-DATA-002",
@@ -2148,8 +2239,10 @@
       "frontend": "-",
       "contract": "eval/results/detector.json",
       "test": "file exists with per-class numbers",
-      "evidence": null,
-      "note": "eval/detector_eval.py done and tested on synthetic labels; needs frozen split + weights (BLK-002)"
+      "evidence": [
+        "governance/evidence/backend/detector_eval.json"
+      ],
+      "note": "eval/detector_eval.py --data: per-class precision/recall on the public set's held-out test split; no scenery labels, so no weakest-scenery number"
     },
     {
       "id": "REQ-EVAL-006",
@@ -2199,12 +2292,15 @@
       "deps": [
         "REQ-APP-002"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "-",
       "frontend": "frontend responsive + 2D",
       "contract": "-",
       "test": "smoke.spec.ts at 375x812",
-      "evidence": null
+      "evidence": [
+        "governance/evidence/web_e2e.md"
+      ],
+      "note": "375x812 emulation checked (no overflow, stacked panels); not tried on a real phone"
     },
     {
       "id": "REQ-WEB-020",
@@ -2216,12 +2312,15 @@
       "deps": [
         "REQ-WEB-011"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "-",
       "frontend": "ui/ClaimsPanel.tsx, ui/Disclaimer.tsx",
       "contract": "-",
       "test": "smoke.spec.ts text present",
-      "evidence": null
+      "evidence": [
+        "frontend/src/ui/Panels.tsx"
+      ],
+      "note": "confidence in the evidence table, \"Advice, not a guarantee\", hash wording on the receipt; assumptions per card not listed separately"
     },
     {
       "id": "REQ-WEB-021",
@@ -2233,12 +2332,15 @@
       "deps": [
         "REQ-WEB-012"
       ],
-      "status": "not_started",
+      "status": "verified",
       "backend": "app/main.py crops",
       "frontend": "ui/EvidenceDrawer.tsx",
       "contract": "REST",
       "test": "component test",
-      "evidence": null
+      "evidence": [
+        "frontend/src/ui/Panels.tsx",
+        "governance/evidence/web_e2e.md"
+      ]
     },
     {
       "id": "REQ-DEMO-003",
@@ -2534,6 +2636,50 @@
       "test": "occupancy check 0 overlaps; renders; budgets; glb_check after re-export",
       "evidence": null,
       "notes": "Rendered (w9_battlefield_02, w9_threequarter_02). Not yet re-exported/validated as GLB; cliff/waterfall polish open. Showcase is illustrative and must be labelled; it never stands in for a detection (REQ-3D-007 stays blocked)."
+    },
+    {
+      "id": "REQ-APP-003",
+      "stage": "W11",
+      "priority": "P0",
+      "title": "Final human approval: approve/reject a finished, reviewed plan; decision written to the Proof Ledger first, then a human.approval event",
+      "status": "verified",
+      "evidence": [
+        "app/main.py",
+        "governance/evidence/web_e2e.md",
+        "tests_py/test_api.py::test_human_approval"
+      ],
+      "area": "app",
+      "source": "user request 2026-12-04: final human approval based on proof and evidence",
+      "deps": [
+        "REQ-LED-006",
+        "REQ-REV-005"
+      ],
+      "backend": "app/main.py POST /api/runs/{id}/approval",
+      "frontend": "frontend/src/ui/Panels.tsx ApprovalPanel",
+      "contract": "contracts/events.schema.json human.approval, ledger kind approval",
+      "test": "tests_py/test_api.py::test_human_approval"
+    },
+    {
+      "id": "REQ-WEB-022",
+      "stage": "W11",
+      "priority": "P0",
+      "title": "Live reasoning feed: one plain-language line per event saying what each agent saw, claimed, objected to and decided (only from events)",
+      "status": "verified",
+      "evidence": [
+        "frontend/src/state/narrate.ts",
+        "frontend/src/state/warroom.test.ts",
+        "governance/evidence/web_e2e.md"
+      ],
+      "area": "web",
+      "source": "user request 2026-12-04: live updates on what each agent interpreted and how it reasoned",
+      "deps": [
+        "REQ-WEB-002",
+        "REQ-EVT-002"
+      ],
+      "backend": "none (events only)",
+      "frontend": "frontend/src/state/narrate.ts, frontend/src/ui/Panels.tsx LiveFeed",
+      "contract": "contracts/events.schema.json (all types)",
+      "test": "frontend/src/state/warroom.test.ts"
     }
   ],
   "priority_meaning": {

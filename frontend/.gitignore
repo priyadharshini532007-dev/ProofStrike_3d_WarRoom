@@ -1,0 +1,6 @@
+public/glb/
+public/replay/
+public/dev/
+dist/
+node_modules/
+public/_local/

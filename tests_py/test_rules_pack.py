@@ -42,7 +42,10 @@ def test_lookups():
     assert p.range_of("cannon")[0] == 9
     assert p.min_range_of("generic_defense")[0] == 4
     assert p.max_count("inferno_tower", 13)[0] == 3
-    assert p.range_of("clan_castle")[2] == "unknown"
+    assert p.range_of("clan_castle")[2] == "contested"
+    assert p.range_of("town_hall")[2] == "unknown"
+    assert p.max_count("inferno_tower", 12)[0] == 3
+    assert p.max_count("archer_tower", 9)[0] == 6
     assert p.range_of("dragon_statue") == (None, None, "unknown")
 
 
@@ -59,7 +62,8 @@ def test_bad_pack_rejected(tmp_path):
 def test_record_rules(ledger):
     p = L.load()
     L.record_rules(ledger, p)
-    assert ledger.fact("R-010")["status"] == "provisional"
+    assert ledger.fact("R-010")["status"] == "confirmed"
+    assert ledger.fact("R-016")["status"] == "contested"
     n = ledger.seq
     L.record_rules(ledger, p)                       # same file: only the rules_load line is added
     assert ledger.seq == n + 1 and ledger.verify()["ok"]

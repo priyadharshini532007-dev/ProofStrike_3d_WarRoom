@@ -1,0 +1,17 @@
+{
+  "data": "data/hf_yolo/data.yaml",
+  "train_images": 88,
+  "epochs": 30,
+  "imgsz": 640,
+  "base": "models/yolo11n.pt",
+  "batch": 8,
+  "device": "cpu",
+  "val_all_P_R_mAP50_mAP50_95": [
+    0.323,
+    0.5,
+    0.433,
+    0.328
+  ],
+  "weights_sha256": "59612dc0c5e763410db920eb6f221a8de8c82c6680de236e00fadfd0c81547a7",
+  "note": "written after the run: train.py crashed on a relative-path bug only at this final step (fixed); weights are the run's best.pt"
+}

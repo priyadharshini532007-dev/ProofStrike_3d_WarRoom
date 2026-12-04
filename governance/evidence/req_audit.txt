@@ -1,8 +1,8 @@
-requirements: 133
-  not_started  46
+requirements: 135
+  not_started  21
   in_progress  3
-  implemented  20
-  verified     59
-  blocked      5
-open blockers: 5
+  implemented  30
+  verified     77
+  blocked      4
+open blockers: 4
 wrote governance\TRACEABILITY.md and governance\OPEN_ITEMS.md

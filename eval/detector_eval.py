@@ -86,7 +86,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--labels", default=str(ROOT / "data" / "test_locked"))
     ap.add_argument("--pred", default=str(ROOT / "eval" / "results" / "detector_pred"))
+    ap.add_argument("--data", default=None, help="YOLO data.yaml: predict its test split with models/detector.pt")
     a = ap.parse_args()
+    if a.data:
+        return eval_yaml(Path(a.data))
     labels = Path(a.labels)
     classes_file = ROOT / "data" / "labels" / "classes.txt"
     if not classes_file.exists() or not any(labels.glob("*.txt")):
@@ -98,6 +101,35 @@ def main():
     out = ROOT / "eval" / "results" / "detector.json"
     out.write_text(json.dumps(r, indent=2), encoding="utf-8")
     print(json.dumps(r, indent=2))
+
+
+def predict(weights: Path, images: Path, out: Path) -> None:
+    """Writes one YOLO txt per image with confidence as the 6th column (all boxes >= 0.01; CONF_MIN filters later)."""
+    from ultralytics import YOLO
+    model = YOLO(str(weights))
+    out.mkdir(parents=True, exist_ok=True)
+    for im in sorted(images.glob("*")):
+        r = model.predict(str(im), conf=0.01, device="cpu", verbose=False, imgsz=640)[0]
+        lines = [f"{int(c)} {x:.6f} {y:.6f} {w:.6f} {h:.6f} {float(cf):.4f}"
+                 for (x, y, w, h), c, cf in zip(r.boxes.xywhn.tolist(), r.boxes.cls.tolist(), r.boxes.conf.tolist())]
+        (out / (im.stem + ".txt")).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def eval_yaml(cfg: Path) -> dict:
+    d = json.loads(cfg.read_text(encoding="utf-8"))
+    names = d["names"]
+    classes = [names[str(i)] if str(i) in names else names[i] for i in range(len(names))]
+    base = Path(d["path"])
+    pred = ROOT / "eval" / "results" / "detector_pred"
+    predict(ROOT / "models" / "detector.pt", base / d["test"], pred)
+    r = evaluate(base / "test" / "labels", pred, classes)
+    r["data"] = str(cfg)
+    r["note"] = ("public CC BY set (Find This Base), Town Hall 13 bases only; archer_tower and wall are not labelled "
+                 "in it, so the detector cannot find them")
+    out = ROOT / "eval" / "results" / "detector.json"
+    out.write_text(json.dumps(r, indent=2), encoding="utf-8")
+    print(json.dumps(r, indent=2))
+    return r
 
 
 if __name__ == "__main__":

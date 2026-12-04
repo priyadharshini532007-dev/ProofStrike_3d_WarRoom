@@ -34,3 +34,9 @@ def test_prompt_file_loaded():
     assert "seven templates" in T.PROMPT
     from agents import reviewer, verifier
     assert verifier.PROMPT and reviewer.PROMPT
+
+
+def test_missing_text_falls_back_to_the_typed_claim():
+    c = T.parse_claims('{"claims": [{"template": "count", "args": {"cls": "cannon", "zone": "all", "n": 2}, "cites": []}]}',
+                       RunIds())[0]
+    assert c.text == "count(cls=cannon, zone=all, n=2)"

@@ -103,3 +103,31 @@ def test_no_detector_is_503(tmp_path):
     c = TestClient(create_app(tmp_path / "s2", llm=FakeLLM(), detector_factory=lambda: Detector(tmp_path / "none.pt")))
     r = c.post("/api/runs", files={"screenshot": ("s.png", png(), "image/png")}, data={"th_level": "13"})
     assert r.status_code == 503 and "BLK-002" in r.json()["detail"]
+
+
+def test_human_approval(client):
+    run_id, s = start(client)
+    assert client.post(f"/api/runs/{run_id}/approval", json={"decision": "maybe"}).status_code == 422
+    r = client.post(f"/api/runs/{run_id}/approval", json={"decision": "approved", "note": "checked the evidence"})
+    assert r.status_code == 200, r.text
+    p = r.json()["event"]["payload"]
+    assert p["decision"] == "approved" and p["receipt_hash"] == s["run"]["receipt_hash"]
+    assert client.post(f"/api/runs/{run_id}/approval", json={"decision": "rejected"}).status_code == 409
+    lines = client.get("/api/ledger/lines").json()["lines"]
+    assert any(l["kind"] == "approval" and l["run_id"] == run_id for l in lines)
+    evs = client.get(f"/api/runs/{run_id}/events").json()["events"]
+    assert [e["type"] for e in evs][-2:] == ["human.approval", "ledger.appended"]
+    assert client.post("/api/ledger/verify", json={}).json()["ok"]
+    assert client.post("/api/runs/R-20991231-0001/approval", json={"decision": "approved"}).status_code == 404
+
+
+def test_baseline_and_rule_sources(client):
+    run_id, _ = start(client)
+    r = client.post(f"/api/runs/{run_id}/baseline")
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["statements"] and b["cached"] is False and "no checks" in b["label"]
+    assert client.post(f"/api/runs/{run_id}/baseline").json()["cached"] is True
+    entries = client.get("/api/rules").json()["entries"]
+    assert entries["R-013"]["sources"][0]["url"].startswith("https://")
+    assert client.post("/api/ledger/verify", json={}).json()["ok"]

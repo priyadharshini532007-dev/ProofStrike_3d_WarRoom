@@ -60,7 +60,8 @@ def parse_claims(text: str, ids: RunIds, revision_of: Optional[dict] = None) -> 
             parse_args(t, raw.get("args") or {})
             path = raw.get("path_tiles")
             c = Claim(id=ids.next("C"), agent="tactician", template=t, args=raw.get("args") or {},
-                      cites=[str(x) for x in raw.get("cites") or []], text=str(raw.get("text", ""))[:300],
+                      cites=[str(x) for x in raw.get("cites") or []], text=(str(raw.get("text") or "").strip()
+                            or f"{t}({', '.join(f'{k}={v}' for k, v in (raw.get('args') or {}).items())})")[:300],
                       path_tiles=[tuple(p) for p in path] if path else None,
                       revision_of=(revision_of or {}).get(i))
         except (ValidationError, TypeError) as exc:
