@@ -158,6 +158,31 @@ describe("warroom reducer", () => {
   });
 });
 
+describe("agent tour (focus)", () => {
+  it("follows the backend's own agent order, ignores ledger.appended, clears on finish", () => {
+    const evs = fullRun();
+    let s = initialState();
+    const seen: (string | null)[] = [];
+    for (const e of evs) {
+      const before = s.focus;
+      s = reduce(s, { kind: "event", env: e });
+      if (e.type === "ledger.appended") expect(s.focus).toBe(before);
+      seen.push(s.focus);
+    }
+    expect(s.visited[0]).toBe("scout");
+    expect(s.visited).toContain("reviewer");
+    expect(s.visited.indexOf("scout")).toBeLessThan(s.visited.indexOf("reviewer"));
+    expect(s.focus).toBeNull();
+    expect(feed(initialState(), []).focus).toBeNull();
+  });
+
+  it("the recorded replay visits all five agents in dependency order", () => {
+    const r = JSON.parse(readFileSync(join(__dirname, "../../../fixtures/replay/R-20261204-0001.json"), "utf8"));
+    const s = feed(initialState(), r.events);
+    expect(s.visited).toEqual(["scout", "tactician", "critic", "reviewer", "ledger"]);
+  });
+});
+
 describe("live feed", () => {
   it("narrates what each agent did, in order, without ledger noise", () => {
     const s = feed(initialState(), fullRun());

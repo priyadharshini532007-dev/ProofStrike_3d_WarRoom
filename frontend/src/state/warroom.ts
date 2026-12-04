@@ -59,6 +59,10 @@ export interface WarRoomState {
   approval: (ApprovalPayload & { seq: number; ledger_hash: string | null }) | null;
   log: LogEntry[];
   feed: FeedItem[];
+  /** The agent the latest event of a running run came from (drives the camera tour); null when idle/finished. */
+  focus: AgentKey | null;
+  /** Agents in the order the backend first activated them during this run (the real dependency order). */
+  visited: AgentKey[];
 }
 
 export type Action =
@@ -96,6 +100,8 @@ export function initialState(source: SourceInfo = { kind: "none", label: "no sou
     approval: null,
     log: [],
     feed: [],
+    focus: null,
+    visited: [],
   };
 }
 
@@ -141,7 +147,7 @@ function applyEvent(state: WarRoomState, env: Envelope): WarRoomState {
     gapAfter: null,
     log: [...s.log, { seq: env.seq, type: env.type, agent: env.agent, ledger_seq: env.ledger_seq, ledger_hash: env.ledger_hash }].slice(-MAX_LOG),
   };
-  const next = applyPayload(s, env);
+  const next = trackFocus(applyPayload(s, env), env);
   const item = narrate(env, next);
   return item ? { ...next, feed: [...next.feed, item].slice(-MAX_FEED) } : next;
 }
@@ -215,6 +221,19 @@ function applyPayload(s: WarRoomState, env: Envelope): WarRoomState {
       return { ...s, run: { ...s.run, status: "finished", durationMs: p.duration_ms, receiptHash: p.receipt_hash } };
   }
   return s;
+}
+
+/** Which agent is "on stage": only events of a running run move the focus; ledger.appended (written for every
+ * agent's records) and system events never do. When the run ends the focus clears (the camera pulls back). */
+function trackFocus(s: WarRoomState, env: Envelope): WarRoomState {
+  if (env.type === "run.finished") return { ...s, focus: null };
+  if (s.run.status !== "running" && env.type !== "run.error") return s;
+  if (env.type === "ledger.appended") return s;
+  const p = env.payload as any;
+  const who = (env.type.startsWith("agent.") || env.type === "run.error" ? p.agent : env.agent) as string;
+  if (!(AGENTS as string[]).includes(who)) return s;
+  const a = who as AgentKey;
+  return { ...s, focus: a, visited: s.visited.includes(a) ? s.visited : [...s.visited, a] };
 }
 
 /* ---------------------------------------------------------------- selectors (pure) */

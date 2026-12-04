@@ -54,6 +54,7 @@ from rules import load_rules
 from sources import account as ACC
 from vision.detect import Detector, DetectorUnavailable
 from vision.redact import redact
+from vision.video import VideoError, best_frame
 
 ROOT = Path(__file__).resolve().parent.parent
 DISCLAIMER = "This material is unofficial and is not endorsed by Supercell."
@@ -155,12 +156,21 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
         return det_cache["d"]
 
     @app.post("/api/runs", status_code=202)
-    def start_run(screenshot: UploadFile = File(...), th_level: int = Form(...),
-                  account: str = Form("{}"), taps: str = Form("")):
+    def start_run(screenshot: Optional[UploadFile] = File(None), video: Optional[UploadFile] = File(None),
+                  th_level: int = Form(...), account: str = Form("{}"), taps: str = Form("")):
         # a plain def: FastAPI runs it on a worker thread, so detection never blocks the SSE stream
-        raw = screenshot.file.read()
-        if not raw or len(raw) > 15 * 1024 * 1024:
-            raise HTTPException(413, "screenshot missing or larger than 15 MB")
+        if (screenshot is None) == (video is None):
+            raise HTTPException(422, "send exactly one of: screenshot (PNG/JPG) or video")
+        source = None
+        if video is not None:
+            try:
+                raw, source = best_frame(video.file.read())   # sharpest sampled frame; provenance goes to the ledger
+            except VideoError as exc:
+                raise HTTPException(422, f"video: {exc}")
+        else:
+            raw = screenshot.file.read()
+            if not raw or len(raw) > 15 * 1024 * 1024:
+                raise HTTPException(413, "screenshot missing or larger than 15 MB")
         try:
             clean, _ = redact(raw)                      # names and chat blurred before anything else
         except ValueError as exc:
@@ -179,11 +189,11 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
         except ACC.SourceError as exc:
             raise HTTPException(503, f"account: {exc}")
         tap_pts = tuple(tuple(p) for p in json.loads(taps)) if taps else None
-        inputs = RunInputs(clean, det.detect(clean), det.name, th_level, facts, tap_pts)
+        inputs = RunInputs(clean, det.detect(clean), det.name, th_level, facts, tap_pts, source=source)
         run_id = bus.new_run_id()
         threading.Thread(target=run_pipeline, args=(bus, rules, inputs, llm), kwargs={"run_id": run_id},
                          daemon=True).start()
-        return {"run_id": run_id, "stream": f"/api/stream?run_id={run_id}"}
+        return {"run_id": run_id, "stream": f"/api/stream?run_id={run_id}", "source": source}
 
     @app.get("/api/runs/{run_id}")
     def run_summary(run_id: str):

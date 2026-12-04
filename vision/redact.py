@@ -16,7 +16,7 @@ import numpy as np
 
 # (x0, y0, x1, y1) as fractions of the image size
 REDACT_AREAS = {
-    "player_banner": (0.0, 0.0, 0.36, 0.16),
+    "player_banner": (0.0, 0.0, 0.36, 0.22),   # 0.22, not 0.16: letterboxed captures push the name lower
     "resources": (0.62, 0.0, 1.0, 0.20),
     "chat_tab": (0.0, 0.25, 0.06, 0.75),
     "bottom_left": (0.0, 0.82, 0.22, 1.0),

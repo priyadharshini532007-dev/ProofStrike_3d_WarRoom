@@ -26,11 +26,11 @@ export const api = {
   rules: () => fetch("/api/rules").then((r) => j<RulesInfo>(r)),
   startRun: (file: File, thLevel: number, taps: [number, number][] | null) => {
     const fd = new FormData();
-    fd.append("screenshot", file);
+    fd.append(file.type.startsWith("video/") ? "video" : "screenshot", file); // a video: the backend analyses its sharpest frame
     fd.append("th_level", String(thLevel));
     fd.append("account", "{}");
     if (taps && taps.length === 2) fd.append("taps", JSON.stringify(taps));
-    return fetch("/api/runs", { method: "POST", body: fd }).then((r) => j<{ run_id: string; stream: string }>(r));
+    return fetch("/api/runs", { method: "POST", body: fd }).then((r) => j<{ run_id: string; stream: string; source: { frame_index: number; time_s: number | null; frames_sampled: number } | null }>(r));
   },
   correct: (factId: string, body: { run_id: string; kind: string; cls?: string }) =>
     fetch(`/api/facts/${factId}/correct`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => j<unknown>(r)),

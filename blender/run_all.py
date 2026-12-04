@@ -31,6 +31,7 @@ STAGES = [
     ("w5", "bp_30_assets"),
     ("w5b", "bp_35_showcase"),
     ("w6", "bp_40_stations"),
+    ("w6b", "bp_45_operators"),
     ("w7", "bp_50_network"),
     ("w8", "bp_60_look"),
     ("w9", "bp_70_anim_ready"),

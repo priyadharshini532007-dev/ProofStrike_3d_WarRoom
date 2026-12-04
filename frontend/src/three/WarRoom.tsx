@@ -9,12 +9,13 @@
  *
  * Nothing here animates unless the state says an agent is working or a ledger/verify event just arrived.
  */
-import { Line, OrbitControls, useGLTF } from "@react-three/drei";
+import { Line, OrbitControls, Sparkles, useGLTF } from "@react-three/drei";
+import gsap from "gsap";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import type { FactDetection, Tile } from "../events/types";
+import type { AgentKey, FactDetection, Tile } from "../events/types";
 import { AGENTS } from "../events/types";
 import { claimShown, visibleClaims, type WarRoomState } from "../state/warroom";
 import { AGENT_COLOR, CONFIRM_COLOR, OBJECTION_COLOR, VERDICT_COLOR } from "./colors";
@@ -24,6 +25,7 @@ const GLB = {
   env: "/glb/proofstrike_environment.glb",
   agents: "/glb/proofstrike_agents.glb",
   bf: "/glb/proofstrike_battlefield.glb",
+  show: "/glb/proofstrike_showcase.glb",
 };
 
 // detector class -> scene asset (mirrors agents/scout.py ASSET_OF)
@@ -47,12 +49,14 @@ export type Quality = "high" | "low";
 interface Props {
   state: WarRoomState;
   selected: string | null;
+  /** station the camera should fly to (live focus or the agent the user is revisiting); null = whole-room overview */
+  focus: AgentKey | null;
   quality: Quality;
   onLowFps: () => void;
   onContextLost: () => void;
 }
 
-export default function WarRoom({ state, selected, quality, onLowFps, onContextLost }: Props) {
+export default function WarRoom({ state, selected, focus, quality, onLowFps, onContextLost }: Props) {
   return (
     <Canvas
       dpr={quality === "high" ? [1, 1.5] : 1}
@@ -71,7 +75,7 @@ export default function WarRoom({ state, selected, quality, onLowFps, onContextL
       <color attach="background" args={["#05070D"]} />
       <hemisphereLight args={[0xbfd4ff, 0x20242c, 1.6]} />
       <directionalLight position={[-4, 13, 6]} intensity={2.6} color={0xfff1dc} />
-      <Scene state={state} selected={selected} />
+      <Scene state={state} selected={selected} focus={focus} quality={quality} />
       <FpsWatch onLow={onLowFps} />
       {quality === "high" && (
         <EffectComposer>
@@ -103,7 +107,7 @@ function FpsWatch({ onLow }: { onLow: () => void }) {
   return null;
 }
 
-function Scene({ state, selected }: { state: WarRoomState; selected: string | null }) {
+function Scene({ state, selected, focus, quality }: { state: WarRoomState; selected: string | null; focus: AgentKey | null; quality: Quality }) {
   const env = useGLTF(GLB.env);
   const agents = useGLTF(GLB.agents);
   const bf = useGLTF(GLB.bf);
@@ -123,6 +127,18 @@ function Scene({ state, selected }: { state: WarRoomState; selected: string | nu
     }
   }, [env.scene, agents.scene, bf.scene]);
 
+  const home = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  // world position of each station's display (art/SCENE_HIERARCHY.md: PS_ST_<AGENT>_Display)
+  const anchors = useMemo(() => {
+    agents.scene.updateMatrixWorld(true);
+    const out: Partial<Record<AgentKey, THREE.Vector3>> = {};
+    for (const a of AGENTS) {
+      const o = agents.scene.getObjectByName(`PS_ST_${a.toUpperCase()}_Display`);
+      if (o) out[a] = o.getWorldPosition(new THREE.Vector3());
+    }
+    return out;
+  }, [agents.scene]);
+
   // start from the exported three-quarter camera, orbit around the island, never zoom out of the room
   useEffect(() => {
     const cam = agents.scene.getObjectByName("PS_CAM_ThreeQuarter");
@@ -135,14 +151,38 @@ function Scene({ state, selected }: { state: WarRoomState; selected: string | nu
     }
     const box = new THREE.Box3().setFromObject(env.scene);
     const size = box.getSize(new THREE.Vector3());
+    // frame the island in the upper part of the screen, leaving the bottom for the upload console
+    const toCam = new THREE.Vector3(camera.position.x, 0, camera.position.z).normalize();
+    const homeTarget = new THREE.Vector3(0, GRID_TOP_Y - 1.4, 0).addScaledVector(toCam, 4.2);
     if (controls.current) {
-      controls.current.target.set(0, GRID_TOP_Y, 0);
+      controls.current.target.copy(homeTarget);
       controls.current.maxDistance = Math.min(size.x, size.z) * 0.5 * 0.85;
       controls.current.minDistance = 2;
       controls.current.maxPolarAngle = Math.PI * 0.48;
       controls.current.update();
     }
+    home.current = { pos: camera.position.clone(), target: homeTarget.clone() };
   }, [agents.scene, env.scene, camera]);
+
+  // camera tour: fly to the station the backend says is working (or the one the user picked); back to the overview
+  // when nothing is in focus. Only `focus` changes move the camera - no timers, no scripted sequence.
+  useEffect(() => {
+    const c = controls.current;
+    if (!c || !home.current) return;
+    let pos: THREE.Vector3, target: THREE.Vector3;
+    const at = focus ? anchors[focus] : undefined;
+    if (at) {
+      target = new THREE.Vector3(at.x, at.y * 0.62, at.z);
+      const toCentre = new THREE.Vector3(-at.x, 0, -at.z).normalize();
+      pos = target.clone().addScaledVector(toCentre, 8.6).add(new THREE.Vector3(0, 3.6, 0));
+    } else {
+      ({ pos, target } = home.current);
+    }
+    gsap.killTweensOf([camera.position, c.target]);
+    const dur = 1.6;
+    gsap.to(camera.position, { x: pos.x, y: pos.y, z: pos.z, duration: dur, ease: "power2.inOut", onUpdate: () => c.update() });
+    gsap.to(c.target, { x: target.x, y: target.y, z: target.z, duration: dur, ease: "power2.inOut" });
+  }, [focus, anchors, camera]);
 
   return (
     <>
@@ -150,11 +190,60 @@ function Scene({ state, selected }: { state: WarRoomState; selected: string | nu
       <primitive object={agents.scene} />
       <primitive object={bf.scene} />
       <Stations root={agents.scene} state={state} />
+      {state.run.status === "idle" && state.factOrder.length === 0 && <Showcase />}
       <Buildings proto={bf.scene} state={state} selected={selected} />
       <Rings state={state} />
       <Routes state={state} selected={selected} />
+      <Ambient quality={quality} />
+      <FocusBeam at={focus ? anchors[focus] ?? null : null} color={focus ? AGENT_COLOR[focus] : "#fff"} working={!!focus && state.agents[focus].status === "working"} />
       <OrbitControls ref={controls} makeDefault enableDamping />
     </>
+  );
+}
+
+/** Idle attract view only: the illustrative base from art/glb/proofstrike_showcase.glb. Never shown once a run is
+ * loaded; the page labels it "Illustrative layout" while it is visible (src/App.tsx). */
+function Showcase() {
+  const show = useGLTF(GLB.show);
+  return <primitive object={show.scene} />;
+}
+
+/* ------------------------------------------------------------------ ambience + focus */
+
+/** Room ambience: drifting dust and two slow energy rings around the island. Decoration only - it never changes
+ * with agent state, so it cannot be mistaken for agent activity (stations stay dark until the backend reports work). */
+function Ambient({ quality }: { quality: Quality }) {
+  const rings = useRef<THREE.Group>(null);
+  useFrame((_, dt) => {
+    if (rings.current) rings.current.rotation.y += dt * 0.04;
+  });
+  return (
+    <>
+      <Sparkles count={quality === "high" ? 220 : 70} scale={[30, 9, 30]} position={[0, 4.5, 0]} size={2.2} speed={0.25} opacity={0.5} color="#6FD8FF" />
+      <group ref={rings}>
+        {[11.2, 12.4].map((r, i) => (
+          <mesh key={r} position={[0, 0.06 + i * 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[r, r + 0.05, 160, 1, 0, Math.PI * (i ? 1.3 : 1.7)]} />
+            <meshBasicMaterial color={i ? "#9B6BFF" : "#4FD1FF"} transparent opacity={0.35} toneMapped={false} side={THREE.DoubleSide} />
+          </mesh>
+        ))}
+      </group>
+    </>
+  );
+}
+
+/** A light column on the station in focus. It pulses only while that agent's state is "working". */
+function FocusBeam({ at, color, working }: { at: THREE.Vector3 | null; color: string; working: boolean }) {
+  const mat = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({ clock }) => {
+    if (mat.current) mat.current.opacity = working ? 0.18 + Math.sin(clock.getElapsedTime() * 4) * 0.08 : 0.12;
+  });
+  if (!at) return null;
+  return (
+    <mesh position={[at.x, at.y * 0.5 + 1.5, at.z]}>
+      <cylinderGeometry args={[1.3, 1.6, at.y + 3, 32, 1, true]} />
+      <meshBasicMaterial ref={mat} color={color} transparent opacity={0.15} toneMapped={false} side={THREE.DoubleSide} depthWrite={false} />
+    </mesh>
   );
 }
 
@@ -167,7 +256,7 @@ function Stations({ root, state }: { root: THREE.Object3D; state: WarRoomState }
     const out: Record<string, THREE.Mesh[]> = {};
     for (const a of AGENTS) {
       const A = a.toUpperCase();
-      out[a] = ["Status", "Glyph", "Display", "PadInlay"]
+      out[a] = ["Status", "Glyph", "Display", "PadInlay", "OperatorVisor", "OperatorTrim"]
         .map((n) => root.getObjectByName(`PS_ST_${A}_${n}`))
         .flatMap((o) => (o ? collectMeshes(o) : []));
     }
@@ -312,3 +401,4 @@ function Routes({ state, selected }: { state: WarRoomState; selected: string | n
 useGLTF.preload(GLB.env);
 useGLTF.preload(GLB.agents);
 useGLTF.preload(GLB.bf);
+useGLTF.preload(GLB.show);

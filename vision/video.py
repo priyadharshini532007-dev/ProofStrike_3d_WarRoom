@@ -1,0 +1,90 @@
+"""
+vision/video.py - pick one still frame from an uploaded gameplay video so the normal Scout pipeline can read it.
+
+In:   video bytes (mp4 / webm / mov; whatever the local OpenCV build can decode), at most MAX_BYTES.
+Out:  (png_bytes, provenance) where provenance = {kind:"video", sha256, frames_total, fps, frames_sampled,
+      frame_index, time_s, sharpness, method}. The provenance is written to the Proof Ledger with the run
+      (agents/loop.py: run record "source"), so the receipt says which frame was analysed.
+Used by: app/main.py POST /api/runs (field `video`).
+
+Method (stated, not hidden): sample up to SAMPLES frames evenly across the clip and keep the sharpest one
+(variance of the Laplacian). A battle video usually shows the base before troops land; the sharpest frame is a
+heuristic, not a guarantee that the whole base is visible - Scout's own grid fit and confidence still apply.
+The video file is written to a temporary file only because OpenCV cannot decode from memory; it is deleted at once.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import tempfile
+
+import cv2
+import numpy as np
+
+MAX_BYTES = 80 * 1024 * 1024
+SAMPLES = 24
+
+
+class VideoError(ValueError):
+    pass
+
+
+def sharpness(frame: np.ndarray) -> float:
+    grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    return float(cv2.Laplacian(grey, cv2.CV_64F).var())
+
+
+def best_frame(data: bytes, samples: int = SAMPLES) -> tuple[bytes, dict]:
+    if not data:
+        raise VideoError("video is empty")
+    if len(data) > MAX_BYTES:
+        raise VideoError("video is larger than 80 MB")
+    fd, path = tempfile.mkstemp(suffix=".video")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        cap = cv2.VideoCapture(path)
+        try:
+            if not cap.isOpened():
+                raise VideoError("could not decode the video (try MP4/H.264)")
+            total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+            if total <= 0:
+                raise VideoError("the video has no readable frames")
+            n = max(1, min(samples, total))
+            idxs = sorted({round(i * (total - 1) / max(1, n - 1)) for i in range(n)})
+            best = None
+            read = 0
+            for i in idxs:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, i)
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    continue
+                read += 1
+                s = sharpness(frame)
+                if best is None or s > best[0]:
+                    best = (s, i, frame)
+        finally:
+            cap.release()
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    if best is None:
+        raise VideoError("no frame could be read from the video")
+    s, i, frame = best
+    ok, buf = cv2.imencode(".png", frame)
+    if not ok:
+        raise VideoError("could not encode the chosen frame")
+    return buf.tobytes(), {
+        "kind": "video",
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "frames_total": total,
+        "fps": round(fps, 3),
+        "frames_sampled": read,
+        "frame_index": int(i),
+        "time_s": round(i / fps, 3) if fps > 0 else None,
+        "sharpness": round(s, 2),
+        "method": f"sharpest of {read} evenly sampled frames (variance of Laplacian)",
+    }

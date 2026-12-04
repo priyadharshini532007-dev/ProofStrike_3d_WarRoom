@@ -1,6 +1,6 @@
 /*
  * frontend/src/ui/Panels.tsx - the panels around the war room (REQ-WEB-011..015, REQ-WEB-018, REQ-WEB-020/021).
- *   UploadPanel     screenshot + Town Hall level (+ optional two corner taps) -> POST /api/runs, then follow it live
+ *   (upload: src/ui/Dock.tsx, on the 3D room)
  *   LiveFeed        plain-language line per event: what each agent saw, claimed, objected to, decided
  *   ClaimsPanel     every visible claim: template, cited facts, verdict colour, reason; click selects
  *   EvidenceDrawer  the selected claim: fact rows, detector crop from your screenshot, rule source and date
@@ -16,87 +16,6 @@ import { verifyChain, type ChainResult } from "../ledger/verifyChain";
 import { agentName, claimText, type FeedItem } from "../state/narrate";
 import { claimShown, visibleClaims, type ClaimView, type WarRoomState } from "../state/warroom";
 import { AGENT_COLOR, VERDICT_COLOR } from "../three/colors";
-
-/* ------------------------------------------------------------------ upload */
-
-export function UploadPanel({ onStarted, busy, health, needTaps }: { onStarted: (runId: string, imgUrl: string) => void; busy: boolean; health: string | null; needTaps: string | null }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  const [th, setTh] = useState(13);
-  const [taps, setTaps] = useState<[number, number][]>([]);
-  const [err, setErr] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const imgRef = useRef<HTMLImageElement>(null);
-
-  const pick = (f: File | null) => {
-    setFile(f);
-    setTaps([]);
-    setErr(null);
-    if (url) URL.revokeObjectURL(url);
-    setUrl(f ? URL.createObjectURL(f) : null);
-  };
-
-  const tap = (e: React.MouseEvent<HTMLImageElement>) => {
-    const img = imgRef.current;
-    if (!img) return;
-    const r = img.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * img.naturalWidth;
-    const y = ((e.clientY - r.top) / r.height) * img.naturalHeight;
-    setTaps((t) => (t.length >= 2 ? [[x, y]] : [...t, [x, y]]));
-  };
-
-  const run = async () => {
-    if (!file) return;
-    setSending(true);
-    setErr(null);
-    try {
-      const r = await api.startRun(file, th, taps.length === 2 ? taps : null);
-      onStarted(r.run_id, url!);
-    } catch (e) {
-      setErr(String((e as Error).message));
-    } finally {
-      setSending(false);
-    }
-  };
-
-  return (
-    <section className="panel upload">
-      <h3>1 · Upload your base</h3>
-      <label className="file">
-        <input type="file" accept="image/png,image/jpeg" onChange={(e) => pick(e.target.files?.[0] ?? null)} />
-        {file ? file.name : "Choose a screenshot (PNG or JPG)"}
-      </label>
-      {url && (
-        <div className="tapbox">
-          <img ref={imgRef} src={url} alt="your screenshot" onClick={tap} />
-          {taps.map(([x, y], i) => {
-            const img = imgRef.current;
-            if (!img) return null;
-            return <span key={i} className="tapdot" style={{ left: `${(x / img.naturalWidth) * 100}%`, top: `${(y / img.naturalHeight) * 100}%` }}>{i + 1}</span>;
-          })}
-        </div>
-      )}
-      {needTaps && url && (
-        <p className="err">Scout could not find the grid by itself ({needTaps.replace("NeedTwoTap: ", "")}). Click the grass area's <b>top corner</b>, then its <b>right corner</b> on your screenshot, and run again.</p>
-      )}
-      {url && <p className="hint">{needTaps ? "" : "Optional: "}if the grid is not found automatically, click the grid's <b>top corner</b>, then its <b>right corner</b> ({taps.length}/2).</p>}
-      <div className="row">
-        <label>
-          Town Hall
-          <select value={th} onChange={(e) => setTh(Number(e.target.value))}>
-            {Array.from({ length: 9 }, (_, i) => 9 + i).map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-        <button className="primary" disabled={!file || sending || busy} onClick={run}>
-          {sending ? "Uploading…" : busy ? "Run in progress…" : "Run the five agents"}
-        </button>
-      </div>
-      {err && <p className="err">Could not start: {err}</p>}
-      {health && <p className="hint">{health}</p>}
-      <p className="hint">Read-only: names and chat are blurred before anything else. Proofstrike never touches the game.</p>
-    </section>
-  );
-}
 
 /* ------------------------------------------------------------------ live feed */
 

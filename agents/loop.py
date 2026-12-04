@@ -46,6 +46,7 @@ class RunInputs:
     account_facts: list[Fact] = field(default_factory=list)
     taps: Optional[tuple] = None
     mode: str = "live"
+    source: Optional[dict] = None        # e.g. vision/video.py provenance when the image is a frame from a video
 
 
 @dataclass
@@ -79,14 +80,16 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: Optional[LLM], *
     ids = RunIds(ledger)
     input_hash = hash_record({"image": sha256_hex(inputs.image_bytes), "detections": inputs.detections,
                               "detector": inputs.detector_name, "th": inputs.th_level,
-                              "account": [f.model_dump(mode="json") for f in inputs.account_facts]})
+                              "account": [f.model_dump(mode="json") for f in inputs.account_facts],
+                              **({"source": inputs.source} if inputs.source else {})})
     ledger.upsert_run(run_id, mode=inputs.mode, input_hash=input_hash, rules_version=rules.version, status="running")
     out = RunOutcome(run_id, "running")
     agent = "system"
     try:
         bus.emit(run_id, "run.started", "system",
                  {"input_hash": input_hash, "rules_version": rules.version, "mode": inputs.mode},
-                 record=("run", {"input_hash": input_hash, "rules_hash": rules.hash, "mode": inputs.mode}, run_id))
+                 record=("run", {"input_hash": input_hash, "rules_hash": rules.hash, "mode": inputs.mode,
+                                 **({"source": inputs.source} if inputs.source else {})}, run_id))
         record_rules(ledger, rules, run_id)
         fids = []
         for f in inputs.account_facts:
