@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "grid": { "tiles": 44, "tile_m": 0.24, "grid_top_z": 1.75 },
+  "agents": ["scout", "tactician", "critic", "reviewer", "ledger"],
+  "required": {
+    "environment": ["PS_ENV_Floor", "PS_ENV_WallRing", "PS_ENV_Ceiling", "PS_NET_FloorRing_Inner", "PS_NET_FloorRing_Outer"],
+    "battlefield": ["PS_BF_Platform", "PS_BF_HoloBase", "PS_BF_Grid", "PS_BF_Terrain", "PS_BF_EdgeGlow",
+                     "PS_HOOK_BF_Origin", "PS_FX_ScanBeam", "PS_FX_ScannerRing"],
+    "assets": ["PS_ASSET_town_hall", "PS_ASSET_archer_tower", "PS_ASSET_cannon", "PS_ASSET_air_defense",
+               "PS_ASSET_inferno_tower", "PS_ASSET_wall", "PS_ASSET_unknown", "PS_ASSET_generic_defense", "PS_ASSET_generic_building"],
+    "per_agent": ["PS_ST_{AGENT}_Pad", "PS_ST_{AGENT}_Glyph", "PS_ST_{AGENT}_Status", "PS_ST_{AGENT}_Display",
+                  "PS_HOOK_{AGENT}_Panel", "PS_HOOK_{AGENT}_ToBF", "PS_NET_{AGENT}_Conduit"],
+    "ledger_blocks": { "pattern": "PS_ST_LEDGER_Block_{NN}", "count": 12 },
+    "cameras": ["PS_CAM_Establishing", "PS_CAM_ThreeQuarter", "PS_CAM_Battlefield", "PS_CAM_Station", "PS_CAM_Overview"]
+  },
+  "asset_footprint_tiles": { "town_hall": 4, "archer_tower": 3, "cannon": 3, "air_defense": 3,
+                              "inferno_tower": 2, "wall": 1, "unknown": 2, "generic_defense": 3, "generic_building": 3 },
+  "class_to_asset": "detector class name -> asset key; any class not listed maps to generic_defense or generic_building; confidence below the accept threshold shows the unknown marker"
+}

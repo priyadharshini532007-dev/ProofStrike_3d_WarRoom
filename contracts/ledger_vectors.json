@@ -1,0 +1,93 @@
+{
+  "description": "Shared test vectors: core/canonical.py and frontend verifyChain.ts must produce identical JSON and hashes (REQ-LED-004).",
+  "canonical": [
+    {
+      "value": {
+        "b": 1,
+        "a": [
+          1,
+          2,
+          {
+            "z": null,
+            "y": true
+          }
+        ]
+      },
+      "json": "{\"a\":[1,2,{\"y\":true,\"z\":null}],\"b\":1}",
+      "sha256": "d6ae48f46655f67e859afc5c997311f8d21e10c126c66dddd2b6a5bc49dfe25e"
+    },
+    {
+      "value": {
+        "text": "Ärcher Queen ✓ \"q\" \n\t\u0001",
+        "n": -3,
+        "f": 0.75
+      },
+      "json": "{\"f\":0.75,\"n\":-3,\"text\":\"Ärcher Queen ✓ \\\"q\\\" \\n\\t\\u0001\"}",
+      "sha256": "16c67c9e874c5937cecfd3befb794ebaa7e4f64c4c846bdddf2b245a9765f7c2"
+    },
+    {
+      "value": [],
+      "json": "[]",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "value": "plain",
+      "json": "\"plain\"",
+      "sha256": "945603a8f587786b463c3f94fce115c0fae88fac2728cc96ddf5981cf7f61741"
+    },
+    {
+      "value": {
+        "x": 1.5e-07,
+        "big": 12345678901,
+        "whole": 90.0,
+        "tiny": 1e-06,
+        "huge": 1e+21,
+        "third": 0.30000000000000004,
+        "neg": -0.5
+      },
+      "json": "{\"big\":12345678901,\"huge\":1e+21,\"neg\":-0.5,\"third\":0.30000000000000004,\"tiny\":0.000001,\"whole\":90,\"x\":1.5e-7}",
+      "sha256": "88561c2dd83d44c5be339ba6aecba1039e7629e090a1e9b7855f0b7039147051"
+    }
+  ],
+  "chain": [
+    {
+      "seq": 1,
+      "ts": "2026-12-04T15:00:01.000Z",
+      "run_id": "R-20261204-0001",
+      "kind": "fact",
+      "ref": "F-001",
+      "body": {
+        "id": "F-001",
+        "value": 90,
+        "conf": 0.82
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "c957cb2b0444a105d29e3953c9a78542592930aa602e1b8267648a8617faa2fd"
+    },
+    {
+      "seq": 2,
+      "ts": "2026-12-04T15:00:02.000Z",
+      "run_id": "R-20261204-0001",
+      "kind": "verdict",
+      "ref": "V-001",
+      "body": {
+        "id": "V-001",
+        "result": "struck"
+      },
+      "prev_hash": "c957cb2b0444a105d29e3953c9a78542592930aa602e1b8267648a8617faa2fd",
+      "hash": "3f6486662e00f3eb3c9be5a80e22ca2f3f6c4965ffc39e8834f2bbdc93c2d1e2"
+    },
+    {
+      "seq": 3,
+      "ts": "2026-12-04T15:00:03.000Z",
+      "run_id": "R-20261204-0001",
+      "kind": "receipt",
+      "ref": null,
+      "body": {
+        "receipt_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "prev_hash": "3f6486662e00f3eb3c9be5a80e22ca2f3f6c4965ffc39e8834f2bbdc93c2d1e2",
+      "hash": "163976a9c7d9a2ab4cb45273db243729ebc90b5be4d935a991f59e1dd8180988"
+    }
+  ]
+}

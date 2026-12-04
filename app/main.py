@@ -1,0 +1,237 @@
+"""
+app/main.py - the FastAPI app (M8a: REQ-APP-001, REQ-SCOUT-004/010, REQ-LED-003, REQ-SRC-*).
+
+In:   HTTP from the web app (frontend/) and judges' curl.
+Out:  JSON + the SSE event stream (app/events.py). Run with:  python -m uvicorn app.main:app --port 8000
+Used by: frontend/src/events/bus.ts, frontend/src/api.ts, tools/record_run.py (in-process).
+
+Routes
+  GET  /api/health                       versions, which models/detector are available (no secrets)
+  GET  /api/about                        limits statements + the Supercell disclaimer (REQ-SAFE-004/005)
+  GET  /api/rules                        Rules Pack version, hash, stale banner, provisional rule ids
+  POST /api/account                      {tag, api_token?} -> F- facts preview (live API or cached snapshot) + ownership
+  POST /api/account/typed                typed levels form -> F- facts preview tagged "typed"
+  POST /api/runs                         multipart: screenshot, th_level, account JSON, taps JSON -> 202 {run_id}
+  GET  /api/runs                         list (events router)
+  GET  /api/runs/{id}                    summary: status, claims, verdicts, wording, receipt
+  GET  /api/runs/{id}/events?after=N     replay / gap repair (events router)
+  GET  /api/stream?run_id=&after=        SSE "event: ps" + 15 s heartbeat (events router)
+  GET  /api/facts/{id}                   one fact with its ledger hash
+  POST /api/facts/{id}/correct           {run_id, kind, cls?, tile?, box_px?} one-tap correction + re-check
+  POST /api/ledger/verify                {run_id?} re-verify the whole chain (+ ledger.verify event for that run)
+  GET  /api/receipts/{hash}/verify       recompute one receipt
+  GET  /prep  /verify                    guide routes: latest run summary / verify result
+  GET  /village  /live                   stretch X2 / X3: 501 NOT BUILT (honest, never faked)
+Nothing here sends input to the game, reads its memory, or asks for a game login (REQ-SAFE-001).
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from agents.llm import LLM
+from agents.loop import RunInputs, run_pipeline
+from app import corrections as CORR
+from app.events import EventBus, EventError, RUN_ID_RE, make_router
+from core.ledger import PROOF_WORDING, Ledger
+from core.receipt import verify_receipt
+from rules import load_rules
+from sources import account as ACC
+from vision.detect import Detector, DetectorUnavailable
+from vision.redact import redact
+
+ROOT = Path(__file__).resolve().parent.parent
+DISCLAIMER = "This material is unofficial and is not endorsed by Supercell."
+LIMITS = [
+    "Proofstrike is read-only: it never taps, automates, overlays or reads the game's memory, and never asks for your game login.",
+    "The hash chain proves the record was not changed after it was written. It does not prove the facts were right or that the recorder was honest.",
+    "Path checks are approximate: Proofstrike's own A* model, not the game's troop AI.",
+    "Detections below 0.75 confidence wait for your tap; below 0.40 they are not placed, only counted.",
+    "Claims the code cannot check (opinions, hidden risks) are shown as unverified, never as accepted.",
+    "Rule values marked provisional have not yet been checked against their source.",
+]
+
+
+class AccountReq(BaseModel):
+    tag: str
+    api_token: Optional[str] = None
+
+class Correction(BaseModel):
+    run_id: str
+    kind: str
+    cls: Optional[str] = None
+    tile: Optional[list[int]] = None
+    box_px: Optional[list[float]] = None
+
+class VerifyReq(BaseModel):
+    run_id: Optional[str] = None
+
+
+def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, detector_factory=None) -> FastAPI:
+    ledger = Ledger(store_dir or ROOT / "store")
+    bus = EventBus(ledger)
+    rules = load_rules.load(latest_game_update=os.environ.get("GAME_UPDATE_LATEST") or None)
+    llm = llm if llm is not None else LLM()
+    detector_factory = detector_factory or Detector
+    app = FastAPI(title="Proofstrike", version="0.1")
+    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+                       allow_methods=["*"], allow_headers=["*"])
+    app.state.bus, app.state.rules, app.state.ledger = bus, rules, ledger
+    app.include_router(make_router(bus), prefix="/api")
+
+    @app.get("/api/health")
+    def health():
+        try:
+            det = detector_factory().name
+        except DetectorUnavailable as exc:
+            det = f"unavailable: {exc}"
+        return {"ok": True, "rules": rules.version, "detector": det, "ledger_lines": ledger.seq,
+                "tactician_provider": os.environ.get("TACTICIAN_PROVIDER") or "groq (default)",
+                "verifier_provider": os.environ.get("VERIFIER_PROVIDER") or "gemini (default)",
+                "keys_present": {k: bool(os.environ.get(k)) for k in
+                                 ("TACTICIAN_API_KEY", "VERIFIER_API_KEY", "VISION_API_KEY", "COC_API_TOKEN")}}
+
+    @app.get("/api/about")
+    def about():
+        return {"disclaimer": DISCLAIMER, "limits": LIMITS, "proof_wording": PROOF_WORDING}
+
+    @app.get("/api/rules")
+    def rules_info():
+        return {"version": rules.version, "hash": rules.hash, "stale_banner": rules.stale_banner,
+                "provisional": rules.provisional,
+                "contested": [i for i, e in rules.entries.items() if e["status"] == "contested"]}
+
+
+    @app.post("/api/account")
+    def account(req: AccountReq):
+        try:
+            res = ACC.load_player(req.tag)
+        except ACC.SourceError as exc:
+            raise HTTPException(503, str(exc))
+        owned = None
+        if req.api_token:
+            try:
+                owned = ACC.CocApi().verify_player_token(req.tag, req.api_token)
+            except ACC.SourceError as exc:
+                owned = f"unknown: {exc}"
+        return {"mode": res.mode, "age_s": res.age_s, "warnings": res.warnings, "ownership_verified": owned,
+                "facts": [f.model_dump(mode="json") for f in res.facts]}
+
+    @app.post("/api/account/typed")
+    def account_typed(form: dict):
+        try:
+            facts = ACC.typed_player_facts(form, ACC.FactIds())
+        except ACC.SourceError as exc:
+            raise HTTPException(422, str(exc))
+        return {"mode": "typed", "facts": [f.model_dump(mode="json") for f in facts]}
+
+    @app.post("/api/runs", status_code=202)
+    async def start_run(screenshot: UploadFile = File(...), th_level: int = Form(...),
+                        account: str = Form("{}"), taps: str = Form("")):
+        raw = await screenshot.read()
+        if not raw or len(raw) > 15 * 1024 * 1024:
+            raise HTTPException(413, "screenshot missing or larger than 15 MB")
+        try:
+            clean, _ = redact(raw)                      # names and chat blurred before anything else
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        try:
+            det = detector_factory()
+        except DetectorUnavailable as exc:
+            raise HTTPException(503, f"detector not available: {exc}")
+        acct = json.loads(account or "{}")
+        facts = []
+        try:
+            if acct.get("tag"):
+                facts = ACC.load_player(acct["tag"]).facts
+            elif acct.get("typed"):
+                facts = ACC.typed_player_facts(acct["typed"], ACC.FactIds())
+        except ACC.SourceError as exc:
+            raise HTTPException(503, f"account: {exc}")
+        tap_pts = tuple(tuple(p) for p in json.loads(taps)) if taps else None
+        inputs = RunInputs(clean, det.detect(clean), det.name, th_level, facts, tap_pts)
+        run_id = bus.new_run_id()
+        threading.Thread(target=run_pipeline, args=(bus, rules, inputs, llm), kwargs={"run_id": run_id},
+                         daemon=True).start()
+        return {"run_id": run_id, "stream": f"/api/stream?run_id={run_id}"}
+
+    @app.get("/api/runs/{run_id}")
+    def run_summary(run_id: str):
+        if not RUN_ID_RE.match(run_id) or ledger.run(run_id) is None:
+            raise HTTPException(404, "unknown run")
+        claims = [json.loads(r["body"]) for r in ledger.db.execute(
+            "SELECT body FROM claims WHERE run_id=? ORDER BY seq", (run_id,))]
+        latest = {}
+        for r in ledger.db.execute("SELECT claim_id, body FROM verdicts WHERE run_id=? ORDER BY seq", (run_id,)):
+            latest[r["claim_id"]] = json.loads(r["body"])
+        plan = ledger.db.execute("SELECT body FROM ledger WHERE run_id=? AND kind='plan' ORDER BY seq DESC LIMIT 1",
+                                 (run_id,)).fetchone()
+        return {"run": ledger.run(run_id), "claims": claims, "verdicts": latest,
+                "wording": json.loads(plan["body"])["wording"] if plan else {}, "proof_wording": PROOF_WORDING}
+
+    @app.get("/api/facts/{fact_id}")
+    def get_fact(fact_id: str):
+        f = ledger.fact(fact_id)
+        if f is None:
+            raise HTTPException(404, "unknown fact")
+        return f
+
+
+    @app.post("/api/facts/{fact_id}/correct")
+    def correct(fact_id: str, req: Correction):
+        try:
+            return CORR.correct(bus, rules, req.run_id, fact_id, req.model_dump(exclude_none=True))
+        except (CORR.CorrectionError, EventError, ValueError) as exc:
+            raise HTTPException(422, str(exc))
+
+
+    @app.post("/api/ledger/verify")
+    def verify(req: VerifyReq = VerifyReq()):
+        res = ledger.verify()
+        if req.run_id:
+            if ledger.run(req.run_id) is None:
+                raise HTTPException(404, "unknown run")
+            p = {"ok": res["ok"], "checked": res["checked"]}
+            if res.get("broken_at"):
+                p["broken_at"] = res["broken_at"]
+            if res["ok"]:                               # a broken chain cannot take new lines; report only
+                bus.emit(req.run_id, "ledger.verify", "ledger", p, record=("verify", dict(p, head=res["head"]), None))
+        return res
+
+    @app.get("/api/receipts/{receipt_hash}/verify")
+    def receipt_verify(receipt_hash: str):
+        row = ledger.db.execute("SELECT body FROM receipts WHERE receipt_hash=?", (receipt_hash,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "unknown receipt")
+        return verify_receipt(ledger, json.loads(row["body"]))
+
+    @app.get("/prep")
+    def prep():
+        runs = ledger.runs()
+        return run_summary(runs[0]["run_id"]) if runs else {"run": None, "note": "no runs yet"}
+
+    @app.get("/verify")
+    def verify_page():
+        return ledger.verify()
+
+    @app.get("/village")
+    def village():
+        return JSONResponse({"status": "NOT BUILT", "stretch": "X2 Upgrade & Economy (REQ-X2-*)"}, status_code=501)
+
+    @app.get("/live")
+    def live():
+        return JSONResponse({"status": "NOT BUILT", "stretch": "X3 callout script (REQ-X3-*)"}, status_code=501)
+
+    return app
+
+
+app = create_app() if os.environ.get("PROOFSTRIKE_NO_APP") != "1" else None

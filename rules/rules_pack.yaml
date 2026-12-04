@@ -1,0 +1,99 @@
+# rules/rules_pack.yaml - every game rule Proofstrike's templates and Critic use (REQ-RULE-001/002/003).
+#
+# Each entry: id (R-xxx), rule, value, unit, status, sources [{url, read, says}], valid_from.
+# status:
+#   confirmed   - a person read the value at the source on the 'read' date
+#   provisional - value from team knowledge; source page to check is listed but NOT yet read (read: null).
+#                 Templates may use it, every verdict that does is labelled "provisional rule value". Open as BLK-006.
+#   contested   - sources disagree; the safe side is used and explained
+#   unknown     - no usable value; any claim that needs it is "not_checkable"
+#
+# 2026-12-04: automatic reading of clashofclans.fandom.com failed (HTTP 402 on every page), so every game-data value
+# below is provisional until a person checks it in game or on the wiki and fills in 'read'.
+pack:
+  name: proofstrike-rules
+  version: rp-2026.12.04-a
+  game_update_seen: "2026-11"          # newest game update this pack was written against
+  valid_from: 2026-12-04
+
+rules:
+  # ------------------------------------------------------------ footprints (must equal contracts/scene_contract.json)
+  - {id: R-001, rule: footprint, subject: town_hall, value: 4, unit: tiles, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Town_Hall", read: null, says: "4x4"}]}
+  - {id: R-002, rule: footprint, subject: archer_tower, value: 3, unit: tiles, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Archer_Tower", read: null, says: "3x3"}]}
+  - {id: R-003, rule: footprint, subject: cannon, value: 3, unit: tiles, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Cannon", read: null, says: "3x3"}]}
+  - {id: R-004, rule: footprint, subject: air_defense, value: 3, unit: tiles, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Air_Defense", read: null, says: "3x3"}]}
+  - {id: R-005, rule: footprint, subject: inferno_tower, value: 2, unit: tiles, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Inferno_Tower", read: null, says: "2x2"}]}
+  - {id: R-006, rule: footprint, subject: wall, value: 1, unit: tiles, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Walls", read: null, says: "1x1"}]}
+  - {id: R-007, rule: footprint, subject: generic_defense, value: 3, unit: tiles, status: confirmed, valid_from: 2026-12-04,
+     sources: [{url: "contracts/scene_contract.json", read: 2026-12-04, says: "Proofstrike's own class for any other 3x3 defence"}]}
+  - {id: R-008, rule: footprint, subject: generic_building, value: 3, unit: tiles, status: confirmed, valid_from: 2026-12-04,
+     sources: [{url: "contracts/scene_contract.json", read: 2026-12-04, says: "Proofstrike's own class for non-defence buildings"}]}
+  - {id: R-009, rule: footprint, subject: unknown, value: 2, unit: tiles, status: confirmed, valid_from: 2026-12-04,
+     sources: [{url: "contracts/scene_contract.json", read: 2026-12-04, says: "placeholder footprint for unrecognised objects"}]}
+
+  # ------------------------------------------------------------ ranges (tiles from the building centre)
+  - {id: R-010, rule: range, subject: cannon, value: 9, unit: tiles, targets: ground, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Cannon", read: null, says: "range 9"}]}
+  - {id: R-011, rule: range, subject: archer_tower, value: 10, unit: tiles, targets: both, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Archer_Tower", read: null, says: "range 10"}]}
+  - {id: R-012, rule: range, subject: air_defense, value: 10, unit: tiles, targets: air, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Air_Defense", read: null, says: "range 10"}]}
+  - {id: R-013, rule: range, subject: inferno_tower, value: 9, unit: tiles, targets: both, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Inferno_Tower", read: null, says: "range 9"}]}
+  - {id: R-014, rule: range, subject: generic_defense, value: 11, unit: tiles, min: 4, targets: ground, status: provisional,
+     valid_from: 2026-12-04, note: "modelled on a mortar: the class covers splash defences with a blind spot",
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Mortar", read: null, says: "range 11, minimum range 4"}]}
+  - {id: R-015, rule: range, subject: scattershot, value: 10, unit: tiles, min: 3, targets: both, status: provisional,
+     valid_from: 2026-12-04, note: "not a detector class yet; used only if a scattershot fact is typed or corrected in",
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Scattershot", read: null, says: "range 10, minimum 3"}]}
+  - {id: R-016, rule: range, subject: clan_castle, value: null, unit: tiles, status: unknown, valid_from: 2026-12-04,
+     note: "troop trigger range not established; claims about CC lure distance are not_checkable",
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Clan_Castle", read: null, says: "not read"}]}
+  - {id: R-017, rule: range, subject: town_hall, value: null, unit: tiles, status: unknown, valid_from: 2026-12-04,
+     note: "Town Hall weapon ranges vary by level; not used by MVP templates",
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Town_Hall", read: null, says: "not read"}]}
+
+  # ------------------------------------------------------------ max counts per Town Hall level (count check, REQ-SCOUT-008)
+  - {id: R-020, rule: max_count, subject: air_defense, value: {"9": 4, "10": 4, "11": 4, "12": 4, "13": 4, "14": 4, "15": 4, "16": 4},
+     unit: count, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Air_Defense", read: null, says: "number available by TH"}]}
+  - {id: R-021, rule: max_count, subject: inferno_tower, value: {"9": 0, "10": 2, "11": 2, "12": 2, "13": 3, "14": 3, "15": 3, "16": 3},
+     unit: count, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Inferno_Tower", read: null, says: "number available by TH"}]}
+  - {id: R-022, rule: max_count, subject: archer_tower, value: {"9": 7, "10": 8, "11": 8, "12": 8, "13": 8, "14": 8, "15": 8, "16": 8},
+     unit: count, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Archer_Tower", read: null, says: "number available by TH"}]}
+  - {id: R-023, rule: max_count, subject: cannon, value: {"9": 5, "10": 6, "11": 7, "12": 7, "13": 7, "14": 7, "15": 7, "16": 7},
+     unit: count, status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Cannon", read: null, says: "number available by TH"}]}
+  - {id: R-024, rule: max_count, subject: town_hall, value: {"9": 1, "10": 1, "11": 1, "12": 1, "13": 1, "14": 1, "15": 1, "16": 1},
+     unit: count, status: confirmed, valid_from: 2026-12-04,
+     sources: [{url: "game design: one Town Hall per village", read: 2026-12-04, says: "exactly one"}]}
+
+  # ------------------------------------------------------------ hero and war rules
+  - id: R-041
+    rule: "upgrading heroes can fight in Clan War League"
+    subject: hero_upgrade_in_cwl
+    value: unknown
+    status: contested
+    safe_side: false          # plans assume an upgrading hero CAN'T fight
+    valid_from: 2026-12-04
+    sources:
+      - {url: "https://www.sportsdunia.com/gaming/clash-of-clans-use-heroes-while-upgrading", read: 2026-12-04, says: "bug"}
+      - {url: "https://www.talkesport.com/news/clash-of-clans-leaks/", read: 2026-12-04, says: "friendly battles only (unverified)"}
+      - {url: "https://blueprintcoc.com/blogs/clash-of-clans-guides/how-to-upgrade-heroes-without-missing-wars", read: 2026-12-04, says: "no"}
+    note: "sources as listed in docs/proofstrike_guide.txt section 6.3"
+  - {id: R-042, rule: "a hero that is upgrading cannot attack in a regular war", subject: hero_upgrade_in_war, value: false,
+     status: provisional, valid_from: 2026-12-04,
+     sources: [{url: "https://clashofclans.fandom.com/wiki/Heroes", read: null, says: "heroes are unavailable while upgrading"}]}
+
+  # ------------------------------------------------------------ pathing assumptions used by sim/pathcheck.py (Proofstrike's own model)
+  - {id: R-050, rule: path_model, subject: lead_hero, value: {"walls_block": true, "diagonal": true, "wall_break_cost": 6},
+     status: confirmed, valid_from: 2026-12-04,
+     sources: [{url: "sim/pathcheck.py", read: 2026-12-04, says: "Proofstrike's approximate A* model; not the game's AI"}]}

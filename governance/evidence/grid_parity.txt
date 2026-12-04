@@ -1,0 +1,15 @@
+contract names per group: {'environment': 5, 'battlefield': 8, 'assets': 9, 'per_agent': 35, 'ledger_blocks': 12, 'cameras': 5}
+total: 74
+  environment: PS_ENV_Floor, PS_ENV_WallRing, PS_ENV_Ceiling, PS_NET_FloorRing_Inner, PS_NET_FloorRing_Outer
+  battlefield: PS_BF_Platform, PS_BF_HoloBase, PS_BF_Grid, PS_BF_Terrain, PS_BF_EdgeGlow, PS_HOOK_BF_Origin, PS_FX_ScanBeam, PS_FX_ScannerRing
+  assets: PS_ASSET_town_hall, PS_ASSET_archer_tower, PS_ASSET_cannon, PS_ASSET_air_defense, PS_ASSET_inferno_tower, PS_ASSET_wall, PS_ASSET_unknown, PS_ASSET_generic_defense, PS_ASSET_generic_building
+  per_agent: PS_ST_SCOUT_Pad, PS_ST_SCOUT_Glyph, PS_ST_SCOUT_Status, PS_ST_SCOUT_Display, PS_HOOK_SCOUT_Panel, PS_HOOK_SCOUT_ToBF, PS_NET_SCOUT_Conduit, PS_ST_TACTICIAN_Pad, PS_ST_TACTICIAN_Glyph, PS_ST_TACTICIAN_Status, PS_ST_TACTICIAN_Display, PS_HOOK_TACTICIAN_Panel, PS_HOOK_TACTICIAN_ToBF, PS_NET_TACTICIAN_Conduit, PS_ST_CRITIC_Pad, PS_ST_CRITIC_Glyph, PS_ST_CRITIC_Status, PS_ST_CRITIC_Display, PS_HOOK_CRITIC_Panel, PS_HOOK_CRITIC_ToBF, PS_NET_CRITIC_Conduit, PS_ST_REVIEWER_Pad, PS_ST_REVIEWER_Glyph, PS_ST_REVIEWER_Status, PS_ST_REVIEWER_Display, PS_HOOK_REVIEWER_Panel, PS_HOOK_REVIEWER_ToBF, PS_NET_REVIEWER_Conduit, PS_ST_LEDGER_Pad, PS_ST_LEDGER_Glyph, PS_ST_LEDGER_Status, PS_ST_LEDGER_Display, PS_HOOK_LEDGER_Panel, PS_HOOK_LEDGER_ToBF, PS_NET_LEDGER_Conduit
+  ledger_blocks: PS_ST_LEDGER_Block_01, PS_ST_LEDGER_Block_02, PS_ST_LEDGER_Block_03, PS_ST_LEDGER_Block_04, PS_ST_LEDGER_Block_05, PS_ST_LEDGER_Block_06, PS_ST_LEDGER_Block_07, PS_ST_LEDGER_Block_08, PS_ST_LEDGER_Block_09, PS_ST_LEDGER_Block_10, PS_ST_LEDGER_Block_11, PS_ST_LEDGER_Block_12
+  cameras: PS_CAM_Establishing, PS_CAM_ThreeQuarter, PS_CAM_Battlefield, PS_CAM_Station, PS_CAM_Overview
+
+tile      python (Blender->Y-up)        typescript
+(0, 0)    [-5.16, 1.75, -5.16]           [-5.16, 1.75, -5.16]           OK
+(21, 21)  [-0.12, 1.75, -0.12]           [-0.12, 1.75, -0.12]           OK
+(43, 43)  [5.16, 1.75, 5.16]             [5.16, 1.75, 5.16]             OK
+
+PASS

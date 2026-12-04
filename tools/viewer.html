@@ -1,0 +1,112 @@
+<!doctype html>
+<!--
+  tools/viewer.html - minimal three.js GLB viewer for export tests (PART 4 step 7, PART 11).
+
+  In:   ?glb=<path>[,<path>...] relative to the repo root (served by `python -m http.server` from P:\COC).
+  Out:  the model(s) on screen with OrbitControls, the same tone mapping as the app (ACES),
+        and a text panel listing every node name with its userData (glTF extras).
+  Used by: the W0 chain test now, tools/glb_check.mjs screenshots in W10.
+  three.js is the pinned copy in tools/node_modules (see VERSIONS.md), no CDN.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proofstrike GLB Viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05070D; color: #c9d4e5; font: 12px/1.4 Consolas, monospace; }
+  #info { position: absolute; top: 8px; left: 8px; max-width: 46vw; max-height: 90vh; overflow: auto;
+          background: rgba(11, 20, 38, 0.85); padding: 8px 10px; border: 1px solid #1C2433; white-space: pre; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "/tools/node_modules/three/build/three.module.js",
+    "three/addons/": "/tools/node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="info">loading...</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+const info = document.getElementById("info");
+const params = new URLSearchParams(location.search);
+const files = (params.get("glb") || "/art/glb/test_cube.glb").split(",");
+const camName = params.get("cam");          // e.g. PS_CAM_ThreeQuarter: view through an exported camera
+if (params.get("panel") === "0") document.getElementById("info").style.display = "none";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#05070D");
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 500);
+camera.position.set(3.2, 2.4, 3.2);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.5, 0);
+
+scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x20242c, 1.6));
+const key = new THREE.DirectionalLight(0xfff1dc, 2.6);   // stands in for PS_LGT_IslandSun (Blender -> three: x, z, -y)
+key.position.set(-4, 13, 6);
+scene.add(key);
+
+const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+
+const report = [];
+let loaded = 0;
+for (const file of files) {
+  loader.load(file, (gltf) => {
+    gltf.scene.traverse((o) => { if (o.userData.ps_hidden_default) o.visible = false; });
+    scene.add(gltf.scene);
+    report.push(`FILE ${file}`);
+    gltf.scene.traverse((obj) => {
+      if (obj === gltf.scene) return;
+      const tri = obj.isMesh ? (obj.geometry.index ? obj.geometry.index.count : obj.geometry.attributes.position.count) / 3 : 0;
+      report.push(`  ${obj.type.padEnd(16)} ${obj.name.padEnd(34)} tris=${tri} userData=${JSON.stringify(obj.userData)}`);
+    });
+    loaded += 1;
+    info.textContent = report.join("\n") + `\n\nloaded ${loaded}/${files.length}`;
+    window.__viewerReady = loaded === files.length;
+    if (window.__viewerReady && camName) useExportedCamera(camName);
+  }, undefined, (err) => {
+    info.textContent = `LOAD ERROR ${file}: ${err.message || err}`;
+    console.error("GLB load failed", file, err);
+  });
+}
+
+function useExportedCamera(name) {
+  const cam = scene.getObjectByName(name);
+  const src = cam && (cam.isCamera ? cam : cam.children.find((c) => c.isCamera));
+  if (!src) { console.error("camera not found", name); return; }
+  scene.updateMatrixWorld(true);
+  src.matrixWorld.decompose(camera.position, camera.quaternion, new THREE.Vector3());
+  camera.fov = src.fov;
+  camera.updateProjectionMatrix();
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  controls.target.copy(camera.position).addScaledVector(forward, 20);
+  controls.update();
+  window.__viewerCamera = name;
+}
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

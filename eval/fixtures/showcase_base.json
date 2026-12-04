@@ -1,0 +1,799 @@
+{
+ "label": "SYNTHETIC EVAL BASE - the illustrative showcase layout (blender/bp_35_showcase.py), not a detection",
+ "image_hash": "5555555555555555555555555555555555555555555555555555555555555555",
+ "th_level": 13,
+ "facts": [
+  {
+   "id": "B-001",
+   "kind": "base.building",
+   "subject": "town_hall",
+   "value": {
+    "asset": "town_hall",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "town_hall",
+    "tile": [
+     20,
+     20
+    ],
+    "size": 4,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-002",
+   "kind": "base.building",
+   "subject": "inferno_tower",
+   "value": {
+    "asset": "inferno_tower",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "inferno_tower",
+    "tile": [
+     18,
+     18
+    ],
+    "size": 2,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-003",
+   "kind": "base.building",
+   "subject": "inferno_tower",
+   "value": {
+    "asset": "inferno_tower",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "inferno_tower",
+    "tile": [
+     24,
+     24
+    ],
+    "size": 2,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-004",
+   "kind": "base.building",
+   "subject": "archer_tower",
+   "value": {
+    "asset": "archer_tower",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "archer_tower",
+    "tile": [
+     10,
+     10
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-005",
+   "kind": "base.building",
+   "subject": "cannon",
+   "value": {
+    "asset": "cannon",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "cannon",
+    "tile": [
+     14,
+     10
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-006",
+   "kind": "base.building",
+   "subject": "air_defense",
+   "value": {
+    "asset": "air_defense",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "air_defense",
+    "tile": [
+     18,
+     10
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-007",
+   "kind": "base.building",
+   "subject": "mortar",
+   "value": {
+    "asset": "generic_defense",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "mortar",
+    "tile": [
+     10,
+     14
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-008",
+   "kind": "base.building",
+   "subject": "cannon",
+   "value": {
+    "asset": "cannon",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "cannon",
+    "tile": [
+     12,
+     18
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-009",
+   "kind": "base.building",
+   "subject": "archer_tower",
+   "value": {
+    "asset": "archer_tower",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "archer_tower",
+    "tile": [
+     31,
+     10
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-010",
+   "kind": "base.building",
+   "subject": "cannon",
+   "value": {
+    "asset": "cannon",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "cannon",
+    "tile": [
+     27,
+     10
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-011",
+   "kind": "base.building",
+   "subject": "mortar",
+   "value": {
+    "asset": "generic_defense",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "mortar",
+    "tile": [
+     23,
+     10
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-012",
+   "kind": "base.building",
+   "subject": "air_defense",
+   "value": {
+    "asset": "air_defense",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "air_defense",
+    "tile": [
+     31,
+     14
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-013",
+   "kind": "base.building",
+   "subject": "archer_tower",
+   "value": {
+    "asset": "archer_tower",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "archer_tower",
+    "tile": [
+     28,
+     18
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-014",
+   "kind": "base.building",
+   "subject": "archer_tower",
+   "value": {
+    "asset": "archer_tower",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "archer_tower",
+    "tile": [
+     10,
+     31
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-015",
+   "kind": "base.building",
+   "subject": "cannon",
+   "value": {
+    "asset": "cannon",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "cannon",
+    "tile": [
+     14,
+     31
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-016",
+   "kind": "base.building",
+   "subject": "mortar",
+   "value": {
+    "asset": "generic_defense",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "mortar",
+    "tile": [
+     18,
+     31
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-017",
+   "kind": "base.building",
+   "subject": "air_defense",
+   "value": {
+    "asset": "air_defense",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "air_defense",
+    "tile": [
+     10,
+     23
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-018",
+   "kind": "base.building",
+   "subject": "cannon",
+   "value": {
+    "asset": "cannon",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "cannon",
+    "tile": [
+     13,
+     23
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-019",
+   "kind": "base.building",
+   "subject": "archer_tower",
+   "value": {
+    "asset": "archer_tower",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "archer_tower",
+    "tile": [
+     31,
+     31
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-020",
+   "kind": "base.building",
+   "subject": "cannon",
+   "value": {
+    "asset": "cannon",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "cannon",
+    "tile": [
+     27,
+     31
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-021",
+   "kind": "base.building",
+   "subject": "air_defense",
+   "value": {
+    "asset": "air_defense",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "air_defense",
+    "tile": [
+     23,
+     31
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-022",
+   "kind": "base.building",
+   "subject": "mortar",
+   "value": {
+    "asset": "generic_defense",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "mortar",
+    "tile": [
+     31,
+     23
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-023",
+   "kind": "base.building",
+   "subject": "archer_tower",
+   "value": {
+    "asset": "archer_tower",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "archer_tower",
+    "tile": [
+     27,
+     23
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-024",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     2,
+     3
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-025",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     2,
+     10
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-026",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     2,
+     24
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-027",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     2,
+     31
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-028",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     39,
+     4
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-029",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     39,
+     12
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-030",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     39,
+     27
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-031",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     39,
+     35
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-032",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     10,
+     39
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-033",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     18,
+     39
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-034",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     28,
+     39
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-035",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     14,
+     2
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  },
+  {
+   "id": "B-036",
+   "kind": "base.building",
+   "subject": "other_building",
+   "value": {
+    "asset": "generic_building",
+    "level": null
+   },
+   "source": "fixture:showcase@image:555555555555",
+   "fetched_at": "2026-12-04T10:00:00+00:00",
+   "status": "accepted",
+   "detection": {
+    "cls": "other_building",
+    "tile": [
+     26,
+     2
+    ],
+    "size": 3,
+    "conf": 0.95,
+    "box_px": null
+   }
+  }
+ ]
+}

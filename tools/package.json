@@ -1,0 +1,10 @@
+{
+  "name": "proofstrike-tools",
+  "private": true,
+  "description": "Node tools: GLB viewer (viewer.html) and export checks (glb_check.mjs). Pinned versions; see VERSIONS.md.",
+  "type": "module",
+  "dependencies": {
+    "gltf-validator": "2.0.0-dev.3.10",
+    "three": "0.187.0"
+  }
+}

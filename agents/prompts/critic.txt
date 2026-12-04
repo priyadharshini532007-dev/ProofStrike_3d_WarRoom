@@ -1,0 +1,4 @@
+The Critic uses NO language model. It objects only with evidence: (1) rule checks - the code gate's recompute of a
+claim disagrees with the facts; (2) path traces - sim/pathcheck.py's deterministic A* route for the lead hero enters a
+defence's range circle the claim said it avoids. Every path trace is labelled "approximate". It never objects with an
+opinion, so an opinion can never send the plan back.

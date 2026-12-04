@@ -1,0 +1,9 @@
+meta {'attempts': 1, 'provider': 'ollama', 'model': 'qwen2.5:3b', 'cached': True, 'fallback': True} secs 1.0
+C-001 count {"cls": "air_defense", "zone": "top", "n": 4} -> struck | 1 accepted air_defense facts in zone 'top' (found: B-006@(18, 10)), not 4
+C-002 count {"cls": "cannon", "zone": "top", "n": 3} -> struck | 2 accepted cannon facts in zone 'top' (found: B-005@(14, 10), B-008@(12, 18)), not 3
+C-003 count {"cls": "archer_tower", "zone": "left", "n": 8} -> struck | 1 accepted archer_tower facts in zone 'left' (found: B-014@(10, 31)), not 8
+C-004 count {"cls": "cannon", "zone": "right", "n": 6} -> struck | 1 accepted cannon facts in zone 'right' (found: B-010@(27, 10)), not 6
+C-005 hidden_risk {"what": "enemy hero reinforcements", "likelihood": "likely"} -> disputed | R-041 contested: sources disagree, safe side used
+C-006 entry_exposure {"entry": [2, 3], "n": 1, "cls": "other_building"} -> struck | 0 defences cover tile (2, 3) (none)
+C-007 path_crosses {"defense": "B-002", "crosses": true, "target": "B-001", "phase": 1} -> accepted | path enters B-002's range (9 tiles, R-013) at 2 tiles, first (18, 18) (no second verifier in this variant) [R-
+C-008 path_crosses {"defense": "B-003", "crosses": true, "target": "B-001", "phase": 1} -> accepted | path enters B-003's range (9 tiles, R-013) at 2 tiles, first (24, 24) (no second verifier in this variant) [R-

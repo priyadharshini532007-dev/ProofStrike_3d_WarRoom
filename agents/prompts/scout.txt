@@ -1,0 +1,3 @@
+The Scout uses NO language model. It is code: the fine-tuned detector (vision/detect.py) finds boxes, vision/grid.py
+maps them to tiles, agents/scout.py applies the 0.75 / 0.40 thresholds, the count check and the threat list.
+The only AI second opinion is the vision cross-check (agents/prompts/vision.txt), which can only lower a status.

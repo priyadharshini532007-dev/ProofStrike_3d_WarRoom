@@ -1,0 +1,140 @@
+{
+  "assets": [
+    {
+      "object": "PS_ASSET_town_hall",
+      "origin": "procedural",
+      "script": "bp_32_fantasy_kit.py:castle",
+      "source_url": null,
+      "author": "Proofstrike team",
+      "licence": "own work",
+      "licence_checked": "2026-12-04",
+      "triangles": 1794,
+      "materials": [
+        "M_Build_VCol",
+        "M_Glow_Fire"
+      ],
+      "in_glb": "proofstrike_battlefield.glb"
+    },
+    {
+      "object": "PS_ASSET_archer_tower",
+      "origin": "procedural",
+      "script": "bp_32_fantasy_kit.py:archer_tower",
+      "source_url": null,
+      "author": "Proofstrike team",
+      "licence": "own work",
+      "licence_checked": "2026-12-04",
+      "triangles": 670,
+      "materials": [
+        "M_Build_VCol",
+        "M_Glow_Fire"
+      ],
+      "in_glb": "proofstrike_battlefield.glb"
+    },
+    {
+      "object": "PS_ASSET_cannon",
+      "origin": "procedural",
+      "script": "bp_32_fantasy_kit.py:cannon",
+      "source_url": null,
+      "author": "Proofstrike team",
+      "licence": "own work",
+      "licence_checked": "2026-12-04",
+      "triangles": 780,
+      "materials": [
+        "M_Build_VCol",
+        "M_Glow_Fire"
+      ],
+      "in_glb": "proofstrike_battlefield.glb"
+    },
+    {
+      "object": "PS_ASSET_air_defense",
+      "origin": "procedural",
+      "script": "bp_32_fantasy_kit.py:ballista_battery",
+      "source_url": null,
+      "author": "Proofstrike team",
+      "licence": "own work",
+      "licence_checked": "2026-12-04",
+      "triangles": 488,
+      "materials": [
+        "M_Build_VCol",
+        "M_Glow_Fire"
+      ],
+      "in_glb": "proofstrike_battlefield.glb"
+    },
+    {
+      "object": "PS_ASSET_inferno_tower",
+      "origin": "procedural",
+      "script": "bp_32_fantasy_kit.py:flame_spire",
+      "source_url": null,
+      "author": "Proofstrike team",
+      "licence": "own work",
+      "licence_checked": "2026-12-04",
+      "triangles": 280,
+      "materials": [
+        "M_Build_VCol",
+        "M_Glow_Fire"
+      ],
+      "in_glb": "proofstrike_battlefield.glb"
+    },
+    {
+      "object": "PS_ASSET_wall",
+      "origin": "procedural",
+      "script": "bp_32_fantasy_kit.py:wall_pillar",
+      "source_url": null,
+      "author": "Proofstrike team",
+      "licence": "own work",
+      "licence_checked": "2026-12-04",
+      "triangles": 48,
+      "materials": [
+        "M_Build_VCol",
+        "M_Glow_Fire"
+      ],
+      "in_glb": "proofstrike_battlefield.glb"
+    },
+    {
+      "object": "PS_ASSET_unknown",
+      "origin": "procedural",
+      "script": "bp_30_assets.py:make_unknown",
+      "source_url": null,
+      "author": "Proofstrike team",
+      "licence": "own work",
+      "licence_checked": "2026-12-04",
+      "triangles": 384,
+      "materials": [
+        "M_Uncertain_Amber",
+        "M_Uncertain_Amber"
+      ],
+      "in_glb": "proofstrike_battlefield.glb"
+    },
+    {
+      "object": "PS_ASSET_generic_defense",
+      "origin": "procedural",
+      "script": "bp_32_fantasy_kit.py:mortar_pit",
+      "source_url": null,
+      "author": "Proofstrike team",
+      "licence": "own work",
+      "licence_checked": "2026-12-04",
+      "triangles": 632,
+      "materials": [
+        "M_Build_VCol",
+        "M_Glow_Fire"
+      ],
+      "in_glb": "proofstrike_battlefield.glb"
+    },
+    {
+      "object": "PS_ASSET_generic_building",
+      "origin": "procedural",
+      "script": "bp_32_fantasy_kit.py:cottage",
+      "source_url": null,
+      "author": "Proofstrike team",
+      "licence": "own work",
+      "licence_checked": "2026-12-04",
+      "triangles": 272,
+      "materials": [
+        "M_Build_VCol",
+        "M_Glow_Fire"
+      ],
+      "in_glb": "proofstrike_battlefield.glb"
+    }
+  ],
+  "external_assets": []
+}

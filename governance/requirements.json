@@ -1,0 +1,2400 @@
+{
+ "_header": "MASTER REQUIREMENTS REGISTER. In: edited by hand as work progresses. Out: read by tools/req_audit.py, which validates it and generates governance/TRACEABILITY.md and governance/OPEN_ITEMS.md. Status values: not_started | in_progress | implemented (code exists, not yet proven) | verified (test passed, evidence recorded) | blocked. Only 'verified' counts as complete. A dev fixture or a visual demo never makes a requirement verified.",
+ "version": 1,
+ "source_documents": [
+  "Proofstrike_3D_Master_Build_Prompt.md (PARTs 0-16), pasted 2026-12-04",
+  "Proofstrike guide v2 (COC2.html, 4 Dec 2026), text copy at docs/proofstrike_guide.txt; section refs below as 'G <page/decision>'",
+  "User governance directive 'VISUAL-FIRST DOES NOT MEAN BACKEND REDUCTION', 2026-12-04"
+ ],
+ "blockers": [
+  {
+   "id": "BLK-001",
+   "title": "Original Proofstrike guide (roadmap 6.1) not available",
+   "affects": [
+    "ALL-CORE"
+   ],
+   "detail": "The 3D prompt refers to 'my Proofstrike guide (roadmap 6.1)'. Only the 3D prompt is in hand, so CORE requirements below are derived from the 3D prompt's summary. Any feature only in the guide is not yet registered. CLOSED 2026-12-04: guide v2 supplied (COC2.html) and merged into this register.",
+   "needs": "User provides the guide file",
+   "status": "closed"
+  },
+  {
+   "id": "BLK-002",
+   "title": "Scout detector: training data and licence",
+   "affects": [
+    "REQ-SCOUT-001"
+   ],
+   "detail": "Guide D5: public sets keremberke/clash-of-clans-object-detection (HF, CC BY 4.0, 125 img, 16 classes) and Roboflow find-this-base (CC BY 4.0) stop at TH13; own current screenshots (~300 target, >=3 TH levels, >=4 sceneries) are needed. clash-of-clans-vision dataset licence still unverified.",
+   "needs": "Re-check the two CC BY dataset pages on the day; user's own labelled screenshots",
+   "status": "open"
+  },
+  {
+   "id": "BLK-003",
+   "title": "LLM provider keys for Tactician and second-provider verifier",
+   "affects": [
+    "REQ-TAC-001",
+    "REQ-REV-002",
+    "REQ-EVAL-001"
+   ],
+   "detail": "Guide D9 picks Groq (agents), Gemini (vision cross-check, and can serve as the different-provider verifier), Ollama local fallback. No keys or SDKs installed yet.",
+   "needs": "User creates Groq + Gemini keys in .env; installs Ollama model for offline fallback",
+   "status": "open"
+  },
+  {
+   "id": "BLK-004",
+   "title": "Supercell API token for player levels",
+   "affects": [
+    "REQ-SRC-001"
+   ],
+   "detail": "coc.py path needs a developer.clashofclans.com key tied to an IP. The typed form path needs no key.",
+   "needs": "User key, or accept typed-form path as the primary source",
+   "status": "open"
+  },
+  {
+   "id": "BLK-005",
+   "title": "Demo base screenshots",
+   "affects": [
+    "REQ-SCOUT-001",
+    "REQ-EVAL-002",
+    "REQ-EVT-007"
+   ],
+   "detail": "Real screenshots of the user's own bases (or legitimately obtained ones) are needed for the demo run and the hallucination test set.",
+   "needs": "User supplies screenshots",
+   "status": "open"
+  }
+ ],
+ "requirements": [
+  {
+   "id": "REQ-GOV-001",
+   "area": "governance",
+   "title": "Master requirements register with ID, description, stage, deps, status, test",
+   "source": "Directive 1-2",
+   "stage": "GOV",
+   "priority": "P0",
+   "deps": [],
+   "status": "verified",
+   "backend": "governance/requirements.json",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tools/req_audit.py --check",
+   "evidence": [
+    "governance/requirements.json",
+    "governance/evidence/req_audit.txt"
+   ]
+  },
+  {
+   "id": "REQ-GOV-002",
+   "area": "governance",
+   "title": "Traceability matrix requirement -> backend -> frontend -> contract -> test, generated from the register",
+   "source": "Directive 3",
+   "stage": "GOV",
+   "priority": "P0",
+   "deps": [
+    "REQ-GOV-001"
+   ],
+   "status": "verified",
+   "backend": "tools/req_audit.py",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tools/req_audit.py --check (regenerates and diffs)",
+   "evidence": [
+    "governance/TRACEABILITY.md",
+    "governance/evidence/req_audit.txt"
+   ]
+  },
+  {
+   "id": "REQ-GOV-003",
+   "area": "governance",
+   "title": "Unfinished requirements and blockers list kept current",
+   "source": "Directive 9",
+   "stage": "GOV",
+   "priority": "P0",
+   "deps": [
+    "REQ-GOV-001"
+   ],
+   "status": "in_progress",
+   "backend": "governance/OPEN_ITEMS.md (generated)",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tools/req_audit.py --check",
+   "evidence": null
+  },
+  {
+   "id": "REQ-GOV-004",
+   "area": "governance",
+   "title": "Mock events only as dev fixtures, labelled DEV FIXTURE, replaceable without changing components",
+   "source": "Directive 5",
+   "stage": "W2",
+   "priority": "P0",
+   "deps": [
+    "REQ-EVT-001"
+   ],
+   "status": "not_started",
+   "backend": "fixtures/dev/*.jsonl validated by contracts/events.schema.json",
+   "frontend": "src/events/bus.ts source switch",
+   "contract": "contracts/events.schema.json",
+   "test": "tests/fixture_contract.test.ts: fixtures validate; components import no fixture module",
+   "evidence": null
+  },
+  {
+   "id": "REQ-GOV-005",
+   "area": "governance",
+   "title": "End-to-end requirements audit before completion; every mandatory requirement verified",
+   "source": "Directive 10",
+   "stage": "FINAL",
+   "priority": "P0",
+   "deps": [
+    "ALL"
+   ],
+   "status": "not_started",
+   "backend": "tools/req_audit.py --final",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tools/req_audit.py --final exits 0 only if every P0/P1 is verified",
+   "evidence": null
+  },
+  {
+   "id": "REQ-CORE-001",
+   "area": "core",
+   "title": "Schemas per guide data shapes: Fact (id/kind/subject/value/source/fetched_at/status), Claim (template), Verdict, Plan, Receipt; ID prefixes F- account, T- timers, B- base map, R- rules, V- verdicts, C- claims",
+   "source": "PART 1 M0",
+   "stage": "M0",
+   "priority": "P0",
+   "deps": [],
+   "status": "in_progress",
+   "backend": "core/schemas.py",
+   "frontend": "src/events/schema.ts",
+   "contract": "contracts/events.schema.json",
+   "test": "tests_py/test_schemas.py",
+   "evidence": null,
+   "notes": "Revised 2026-12-04 to the guide's Fact shape; tests_py/test_schemas.py not written yet."
+  },
+  {
+   "id": "REQ-LED-001",
+   "area": "ledger",
+   "title": "SQLite store of every fact, claim, verdict, receipt",
+   "source": "PART 0, M1",
+   "stage": "M1",
+   "priority": "P0",
+   "deps": [
+    "REQ-CORE-001"
+   ],
+   "status": "not_started",
+   "backend": "core/ledger.py, store/proofstrike.db",
+   "frontend": "ui/EvidenceDrawer.tsx",
+   "contract": "facts.recorded",
+   "test": "tests_py/test_ledger.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-LED-002",
+   "area": "ledger",
+   "title": "Append-only ledger.jsonl hash chain (prev_hash linking)",
+   "source": "PART 0, M1",
+   "stage": "M1",
+   "priority": "P0",
+   "deps": [
+    "REQ-CORE-001"
+   ],
+   "status": "not_started",
+   "backend": "core/ledger.py, store/ledger.jsonl",
+   "frontend": "three/LedgerBlocks.tsx",
+   "contract": "ledger.appended",
+   "test": "tests_py/test_ledger.py::test_chain_links",
+   "evidence": null
+  },
+  {
+   "id": "REQ-LED-003",
+   "area": "ledger",
+   "title": "verify_chain() re-verifiable by anyone, reports broken_at",
+   "source": "PART 0, M1, PART 3",
+   "stage": "M1",
+   "priority": "P0",
+   "deps": [
+    "REQ-LED-002"
+   ],
+   "status": "not_started",
+   "backend": "core/ledger.py:verify_chain, app/main.py POST /api/ledger/verify",
+   "frontend": "ui/ReceiptPanel.tsx Verify button",
+   "contract": "ledger.verify",
+   "test": "tests_py/test_ledger.py::test_verify_ok_and_tamper",
+   "evidence": null
+  },
+  {
+   "id": "REQ-LED-004",
+   "area": "ledger",
+   "title": "In-browser recompute of the shown run's chain hash",
+   "source": "PART 12 ReceiptPanel",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-LED-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "src/ledger/verifyChain.ts",
+   "contract": "ledger.appended",
+   "test": "tests/verifyChain.test.ts (same vectors as Python)",
+   "evidence": null
+  },
+  {
+   "id": "REQ-LED-005",
+   "area": "ledger",
+   "title": "Tamper demo: edited copy of ledger.jsonl fails verify at the right line",
+   "source": "PART 15 beat 7",
+   "stage": "W12",
+   "priority": "P1",
+   "deps": [
+    "REQ-LED-003"
+   ],
+   "status": "not_started",
+   "backend": "tools/tamper_demo.py",
+   "frontend": "LedgerBlocks red block",
+   "contract": "ledger.verify",
+   "test": "tests_py/test_ledger.py::test_tamper_copy",
+   "evidence": null
+  },
+  {
+   "id": "REQ-LED-006",
+   "area": "ledger",
+   "title": "Receipt: receipt_hash over fact, verdict and rules hashes",
+   "source": "PART 3 receipt.ready",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-LED-002",
+    "REQ-REV-001"
+   ],
+   "status": "not_started",
+   "backend": "core/receipt.py",
+   "frontend": "ui/ReceiptPanel.tsx",
+   "contract": "receipt.ready",
+   "test": "tests_py/test_receipt.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SRC-001",
+   "area": "sources",
+   "title": "Player levels from Supercell API via coc.py, or typed form fallback",
+   "source": "PART 1 M2a, rule 10",
+   "stage": "M2a",
+   "priority": "P0",
+   "deps": [
+    "REQ-CORE-001"
+   ],
+   "status": "not_started",
+   "backend": "sources/account.py (coc.py get_player); typed form tagged 'typed'",
+   "frontend": "ui/PlayerForm.tsx",
+   "contract": "facts.recorded",
+   "test": "tests_py/test_player_source.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-RULE-001",
+   "area": "rules",
+   "title": "Rules Pack with sources and date read: footprints, ranges, min ranges, rule entries",
+   "source": "PART 1 M2b",
+   "stage": "M2b",
+   "priority": "P0",
+   "deps": [],
+   "status": "not_started",
+   "backend": "rules/rules_pack.yaml, rules/load_rules.py (R-xxx facts)",
+   "frontend": "ui/EvidenceDrawer.tsx rule source",
+   "contract": "grid.ranges_ready",
+   "test": "tests_py/test_rules_pack.py (every entry has source+date; footprints == scene_contract)",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-001",
+   "area": "scout",
+   "title": "Fine-tuned detector reads one real base screenshot -> boxes, class, confidence",
+   "source": "PART 0, M3",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-CORE-001"
+   ],
+   "status": "blocked",
+   "backend": "vision/train.py, vision/detect.py, agents/scout.py",
+   "frontend": "three/Battlefield.tsx",
+   "contract": "scout.detection_done",
+   "test": "tests_py/test_scout.py + eval/detector_eval.py (mAP on held-out set)",
+   "evidence": null,
+   "notes": "Blocked by BLK-002, BLK-005. Must be a trained model; a hard-coded layout never satisfies this."
+  },
+  {
+   "id": "REQ-SCOUT-002",
+   "area": "scout",
+   "title": "Boxes mapped to 44x44 tile grid",
+   "source": "PART 0, M3",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-001"
+   ],
+   "status": "not_started",
+   "backend": "vision/grid.py",
+   "frontend": "three/grid.ts",
+   "contract": "scout.detection_done",
+   "test": "tests_py/test_grid.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-003",
+   "area": "scout",
+   "title": "Confidence status accepted / confirm / unknown with thresholds",
+   "source": "PART 3",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/scout.py",
+   "frontend": "Battlefield amber outline, unknown prototype",
+   "contract": "scout.detection_done",
+   "test": "tests_py/test_scout.py::test_thresholds",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-004",
+   "area": "scout",
+   "title": "One-tap correction of a fact, recorded in ledger",
+   "source": "PART 0, PART 3",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-003",
+    "REQ-LED-002"
+   ],
+   "status": "not_started",
+   "backend": "app/main.py POST /api/facts/{id}/correct",
+   "frontend": "ui/EvidenceDrawer.tsx correct button",
+   "contract": "scout.correction",
+   "test": "tests_py/test_api.py::test_correction",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-005",
+   "area": "scout",
+   "title": "Range circles per defense from Rules Pack",
+   "source": "PART 0, PART 3",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-002",
+    "REQ-RULE-001"
+   ],
+   "status": "not_started",
+   "backend": "vision/grid.py",
+   "frontend": "three/Battlefield.tsx rings",
+   "contract": "grid.ranges_ready",
+   "test": "tests_py/test_grid.py::test_ranges",
+   "evidence": null
+  },
+  {
+   "id": "REQ-TPL-001",
+   "area": "templates",
+   "title": "Closed set of 7 claim templates: count, level, entry_exposure, path_crosses, rule_allows, hidden_risk, opinion",
+   "source": "PART 0, M4",
+   "stage": "M4",
+   "priority": "P0",
+   "deps": [
+    "REQ-CORE-001"
+   ],
+   "status": "not_started",
+   "backend": "core/templates.py",
+   "frontend": "ui/ClaimsPanel.tsx",
+   "contract": "tactician.claim",
+   "test": "tests_py/test_templates.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-TPL-002",
+   "area": "templates",
+   "title": "Plain-code recompute of each template's conclusion from cited fact values",
+   "source": "PART 0, M4",
+   "stage": "M4",
+   "priority": "P0",
+   "deps": [
+    "REQ-TPL-001"
+   ],
+   "status": "not_started",
+   "backend": "core/templates.py:recompute",
+   "frontend": "ClaimsPanel recomputed value",
+   "contract": "gate.verdict.recomputed",
+   "test": "tests_py/test_templates.py::test_recompute_each",
+   "evidence": null
+  },
+  {
+   "id": "REQ-TAC-001",
+   "area": "tactician",
+   "title": "Tactician (LLM) proposes plan only as typed template claims citing fact ids",
+   "source": "PART 0, M5",
+   "stage": "M5",
+   "priority": "P0",
+   "deps": [
+    "REQ-TPL-001"
+   ],
+   "status": "blocked",
+   "backend": "agents/tactician.py",
+   "frontend": "ui/ClaimsPanel.tsx",
+   "contract": "tactician.claim",
+   "test": "tests_py/test_tactician.py (schema rejection of free text; live LLM smoke)",
+   "evidence": null,
+   "notes": "Blocked by BLK-003. Must call a real model; a canned claim list never satisfies this."
+  },
+  {
+   "id": "REQ-TAC-002",
+   "area": "tactician",
+   "title": "Route claims carry path_tiles drawn as violet routes",
+   "source": "PART 3",
+   "stage": "M5",
+   "priority": "P0",
+   "deps": [
+    "REQ-TAC-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/tactician.py",
+   "frontend": "three/Routes.tsx",
+   "contract": "tactician.claim.path_tiles",
+   "test": "tests/reducer.test.ts::tactician.claim",
+   "evidence": null
+  },
+  {
+   "id": "REQ-CRIT-001",
+   "area": "critic",
+   "title": "Critic objects only with evidence: rule checks",
+   "source": "PART 0, M6",
+   "stage": "M6",
+   "priority": "P0",
+   "deps": [
+    "REQ-RULE-001",
+    "REQ-TPL-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/critic.py",
+   "frontend": "three/Routes.tsx red",
+   "contract": "critic.objection",
+   "test": "tests_py/test_critic.py::test_rule_objection",
+   "evidence": null
+  },
+  {
+   "id": "REQ-CRIT-002",
+   "area": "critic",
+   "title": "A* lead-hero path vs defense range circles, labelled approximate; exposure tiles",
+   "source": "PART 0, M6",
+   "stage": "M6",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-005"
+   ],
+   "status": "not_started",
+   "backend": "sim/pathcheck.py, agents/critic.py",
+   "frontend": "three/Routes.tsx risk discs",
+   "contract": "critic.objection.trace_tiles",
+   "test": "tests_py/test_pathing.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-REV-001",
+   "area": "reviewer",
+   "title": "Chief Reviewer code gate recomputes every claim",
+   "source": "PART 0, M7",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-TPL-002"
+   ],
+   "status": "not_started",
+   "backend": "core/gate.py, agents/reviewer.py",
+   "frontend": "ui/ClaimsPanel.tsx",
+   "contract": "gate.verdict",
+   "test": "tests_py/test_gate.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-REV-002",
+   "area": "reviewer",
+   "title": "Second verifier model from a different provider votes supported / not_supported / cant_tell",
+   "source": "PART 0, M7",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-REV-001"
+   ],
+   "status": "blocked",
+   "backend": "agents/verifier.py",
+   "frontend": "Reviewer display tick/cross",
+   "contract": "verifier.vote",
+   "test": "tests_py/test_verifier.py (provider differs from tactician's)",
+   "evidence": null,
+   "notes": "Blocked by BLK-003."
+  },
+  {
+   "id": "REQ-REV-003",
+   "area": "reviewer",
+   "title": "Only claims both agree on survive; others struck or disputed with reason",
+   "source": "PART 0, M7",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-REV-001",
+    "REQ-REV-002"
+   ],
+   "status": "not_started",
+   "backend": "core/gate.py",
+   "frontend": "Routes/ClaimsPanel verdict colours",
+   "contract": "gate.verdict, plan.reviewed",
+   "test": "tests_py/test_gate.py::test_agreement_matrix",
+   "evidence": null
+  },
+  {
+   "id": "REQ-LOOP-001",
+   "area": "pipeline",
+   "title": "Fixed-order loop Scout -> Tactician -> Critic -> Reviewer -> Ledger with run lifecycle events",
+   "source": "PART 0, PART 3",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-001",
+    "REQ-TAC-001",
+    "REQ-CRIT-001",
+    "REQ-REV-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/loop.py",
+   "frontend": "state/warroom.ts",
+   "contract": "run.started, agent.started, agent.done, run.finished",
+   "test": "tests_py/test_loop.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-LOOP-002",
+   "area": "pipeline",
+   "title": "Error handling: run.error stops the run honestly, other results untouched",
+   "source": "PART 3",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-LOOP-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/loop.py",
+   "frontend": "Stations red, error card",
+   "contract": "run.error",
+   "test": "tests_py/test_loop.py::test_error + tests/reducer.test.ts::run.error",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVAL-001",
+   "area": "eval",
+   "title": "Baseline chatbot: same model, same input, no gates; answer stored in run",
+   "source": "PART 12 TwoSystemPanel, PART 15",
+   "stage": "M8a",
+   "priority": "P0",
+   "deps": [
+    "REQ-TAC-001"
+   ],
+   "status": "blocked",
+   "backend": "eval/baseline_chatbot.py",
+   "frontend": "ui/TwoSystemPanel.tsx",
+   "contract": "run artefact baseline.json",
+   "test": "tests_py/test_baseline.py",
+   "evidence": null,
+   "notes": "Blocked by BLK-003."
+  },
+  {
+   "id": "REQ-EVAL-002",
+   "area": "eval",
+   "title": "Test 1: false claims per 100 shown claims, ordinary AI vs Proofstrike, bootstrap 90% interval, over-strictness count, on the frozen ~30-base test set",
+   "source": "PART 0 rule 1, PART 14, PART 15",
+   "stage": "M8a",
+   "priority": "P0",
+   "deps": [
+    "REQ-EVAL-001",
+    "REQ-REV-003"
+   ],
+   "status": "not_started",
+   "backend": "eval/hallucination_test.py",
+   "frontend": "pitch numbers",
+   "contract": "eval/results/*.json",
+   "test": "eval/hallucination_test.py produces results file with N, X, Y",
+   "evidence": null
+  },
+  {
+   "id": "REQ-APP-001",
+   "area": "app",
+   "title": "FastAPI app: /prep /village /verify /live (guide) plus upload, facts, correction, runs",
+   "source": "PART 1 M8a",
+   "stage": "M8a",
+   "priority": "P0",
+   "deps": [
+    "REQ-LOOP-001"
+   ],
+   "status": "not_started",
+   "backend": "app/main.py",
+   "frontend": "src/api.ts",
+   "contract": "OpenAPI",
+   "test": "tests_py/test_api.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-APP-002",
+   "area": "app",
+   "title": "2D screens: blueprint canvas + claims panel (also the fallback)",
+   "source": "PART 1 M8a, PART 13",
+   "stage": "M8a",
+   "priority": "P0",
+   "deps": [
+    "REQ-WEB-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "fallback/Blueprint2D.tsx",
+   "contract": "reducer state",
+   "test": "tests/smoke.spec.ts ?mode=2d",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SAFE-001",
+   "area": "safety",
+   "title": "Read-only towards the game: no input events, no automation",
+   "source": "Rule 10",
+   "stage": "ALL",
+   "priority": "P0",
+   "deps": [],
+   "status": "not_started",
+   "backend": "whole repo",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tools/forbidden_scan.py (no pyautogui, adb input, win32api SendInput etc.)",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SAFE-002",
+   "area": "safety",
+   "title": "Secrets only in git-ignored .env; .env.example committed",
+   "source": "Rule 15",
+   "stage": "M0",
+   "priority": "P0",
+   "deps": [],
+   "status": "implemented",
+   "backend": ".gitignore, .env.example",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tools/forbidden_scan.py checks .gitignore and no key patterns",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SAFE-003",
+   "area": "safety",
+   "title": "No Supercell assets; all buildings original; fan-content disclaimer visible",
+   "source": "Rule 8, PART 15",
+   "stage": "ALL",
+   "priority": "P0",
+   "deps": [],
+   "status": "not_started",
+   "backend": "art/ASSET_MANIFEST.json",
+   "frontend": "ui/Disclaimer.tsx",
+   "contract": "-",
+   "test": "manifest audit + smoke.spec.ts disclaimer visible",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SAFE-004",
+   "area": "safety",
+   "title": "Limits statements in README and About panel",
+   "source": "PART 16",
+   "stage": "W12",
+   "priority": "P1",
+   "deps": [],
+   "status": "not_started",
+   "backend": "README.md",
+   "frontend": "ui/About.tsx",
+   "contract": "-",
+   "test": "smoke.spec.ts About text present",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVT-001",
+   "area": "events",
+   "title": "Event envelope + per-type payload JSON Schema",
+   "source": "PART 3",
+   "stage": "W2",
+   "priority": "P1",
+   "deps": [
+    "REQ-CORE-001"
+   ],
+   "status": "implemented",
+   "backend": "contracts/events.schema.json",
+   "frontend": "src/events/schema.ts",
+   "contract": "contracts/events.schema.json",
+   "test": "tests_py/test_events_schema.py",
+   "evidence": null,
+   "notes": "Schema written and passes Draft 2020-12 meta-check. Per-type tests not written yet."
+  },
+  {
+   "id": "REQ-EVT-002",
+   "area": "events",
+   "title": "emit() validates, writes ledger line first, then broadcasts; only broadcaster",
+   "source": "PART 3, rule 4",
+   "stage": "W2",
+   "priority": "P1",
+   "deps": [
+    "REQ-EVT-001",
+    "REQ-LED-002"
+   ],
+   "status": "not_started",
+   "backend": "app/events.py",
+   "frontend": "-",
+   "contract": "ledger_seq, ledger_hash",
+   "test": "tests_py/test_events.py::test_ledger_before_emit + grep proof",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVT-003",
+   "area": "events",
+   "title": "SSE /stream with 'event: ps' and 15 s heartbeat",
+   "source": "PART 3",
+   "stage": "W2",
+   "priority": "P1",
+   "deps": [
+    "REQ-EVT-002"
+   ],
+   "status": "not_started",
+   "backend": "app/events.py",
+   "frontend": "src/events/bus.ts",
+   "contract": "SSE",
+   "test": "tests_py/test_events.py::test_sse_format + curl -N",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVT-004",
+   "area": "events",
+   "title": "/runs list and /runs/{id}/events?after= replay and gap repair",
+   "source": "PART 3",
+   "stage": "W2",
+   "priority": "P1",
+   "deps": [
+    "REQ-EVT-002"
+   ],
+   "status": "not_started",
+   "backend": "app/events.py",
+   "frontend": "src/events/bus.ts",
+   "contract": "REST",
+   "test": "tests_py/test_events.py::test_after",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVT-005",
+   "area": "events",
+   "title": "seq gap-free per run; frontend drops duplicates, refetches gaps",
+   "source": "PART 3",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-EVT-004"
+   ],
+   "status": "not_started",
+   "backend": "app/events.py",
+   "frontend": "src/events/bus.ts",
+   "contract": "seq",
+   "test": "tests/reducer.test.ts dup + gap",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVT-006",
+   "area": "events",
+   "title": "All 18 event types (17 in the PART 3 table + agent.progress) emitted from the files listed in PART 3",
+   "source": "PART 3",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-LOOP-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/*, core/*",
+   "frontend": "state/warroom.ts",
+   "contract": "contracts/events.schema.json",
+   "test": "tools/event_coverage.py (18/18)",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVT-007",
+   "area": "events",
+   "title": "record_run.py records a real pipeline run for REPLAY",
+   "source": "PART 3, PART 15",
+   "stage": "W12",
+   "priority": "P1",
+   "deps": [
+    "REQ-LOOP-001"
+   ],
+   "status": "not_started",
+   "backend": "tools/record_run.py",
+   "frontend": "bus.ts replay",
+   "contract": "store/events/<run>.jsonl",
+   "test": "record_run output validates and every ledger_hash exists",
+   "evidence": null
+  },
+  {
+   "id": "REQ-3D-001",
+   "area": "3d",
+   "title": "Tool discovery, Blender probe, test cube chain Blender->GLB->three.js, VERSIONS.md",
+   "source": "PART 4 W0",
+   "stage": "W0",
+   "priority": "P1",
+   "deps": [],
+   "status": "verified",
+   "backend": "blender/bp_00_probe.py, blender/bp_01_testcube.py",
+   "frontend": "tools/viewer.html",
+   "contract": "-",
+   "test": "w0_test_01.png inspected + viewer screenshot, 0 console errors",
+   "evidence": [
+    "art/renders/w0_test_01.png",
+    "art/glb/test_cube.glb",
+    "governance/evidence/W0.md"
+   ]
+  },
+  {
+   "id": "REQ-3D-002",
+   "area": "3d",
+   "title": "Scene contract with 74 required names, one source of truth",
+   "source": "PART 2",
+   "stage": "W1",
+   "priority": "P1",
+   "deps": [],
+   "status": "verified",
+   "backend": "contracts/scene_contract.json",
+   "frontend": "tests/contract.test.ts",
+   "contract": "contracts/scene_contract.json",
+   "test": "tools/contract_names.py prints 74",
+   "evidence": [
+    "contracts/scene_contract.json",
+    "governance/evidence/grid_parity.txt"
+   ]
+  },
+  {
+   "id": "REQ-3D-003",
+   "area": "3d",
+   "title": "tile_to_world (Python) == tileToWorld (TS) for (0,0),(21,21),(43,43)",
+   "source": "PART 0 conventions",
+   "stage": "W1",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-002"
+   ],
+   "status": "verified",
+   "backend": "blender/bp_common.py",
+   "frontend": "src/three/grid.ts",
+   "contract": "scene_contract.grid",
+   "test": "tools/grid_parity.py + grid parity TS run",
+   "evidence": [
+    "governance/evidence/grid_parity.txt"
+   ]
+  },
+  {
+   "id": "REQ-3D-004",
+   "area": "3d",
+   "title": "Chamber blockout, five pads, main camera, QC loop",
+   "source": "PART 6 W3",
+   "stage": "W3",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-002"
+   ],
+   "status": "verified",
+   "backend": "blender/bp_10_blockout.py",
+   "frontend": "-",
+   "contract": "environment names",
+   "test": "w3 renders + qc_notes round",
+   "evidence": [
+    "art/renders/w3_threequarter_01.png",
+    "art/renders/w3_threequarter_02.png",
+    "art/renders/qc_notes.md",
+    "art/blend/checkpoints/proofstrike_w3_02.blend"
+   ],
+   "notes": " | v2 chamber detail 2026-12-04 (bp_15_chamber_detail.py), renders w9_threequarter_06, w9_establishing_03."
+  },
+  {
+   "id": "REQ-3D-005",
+   "area": "3d",
+   "title": "Holographic battlefield: platform, holo base, terrain, grid, edge glow, hooks, FX templates",
+   "source": "PART 7 W4",
+   "stage": "W4",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-004"
+   ],
+   "status": "verified",
+   "backend": "blender/bp_20_battlefield.py",
+   "frontend": "three/Battlefield.tsx",
+   "contract": "battlefield names",
+   "test": "battlefield cam render >= 60% frame + QC",
+   "evidence": [
+    "art/renders/w4_battlefield_02.png",
+    "art/renders/qc_notes.md"
+   ]
+  },
+  {
+   "id": "REQ-3D-006",
+   "area": "3d",
+   "title": "Nine original building prototypes within budgets",
+   "source": "PART 7 W5",
+   "stage": "W5",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-005"
+   ],
+   "status": "verified",
+   "backend": "blender/bp_30_assets.py",
+   "frontend": "three/Battlefield.tsx",
+   "contract": "assets names",
+   "test": "lineup render + triangle counts",
+   "evidence": [
+    "art/renders/w5_ps_render_lineupcam_03.png",
+    "art/ASSET_MANIFEST.json",
+    "art/renders/qc_notes.md"
+   ]
+  },
+  {
+   "id": "REQ-3D-007",
+   "area": "3d",
+   "title": "Showcase layout built from a real saved scout.detection_done payload (render-only)",
+   "source": "PART 7",
+   "stage": "W5",
+   "priority": "P2",
+   "deps": [
+    "REQ-EVT-007"
+   ],
+   "status": "blocked",
+   "backend": "blender/bp_35_showcase.py",
+   "frontend": "-",
+   "contract": "scout.detection_done",
+   "test": "script refuses fixture-sourced payloads",
+   "evidence": null,
+   "notes": "Needs a real saved scout.detection_done (REQ-SCOUT-001). No made-up layout will be rendered."
+  },
+  {
+   "id": "REQ-3D-008",
+   "area": "3d",
+   "title": "Five agent stations with identities, status lights, panel anchors, ledger blocks",
+   "source": "PART 8 W6",
+   "stage": "W6",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-004"
+   ],
+   "status": "implemented",
+   "backend": "blender/bp_40_stations.py",
+   "frontend": "three/Stations.tsx",
+   "contract": "per_agent names",
+   "test": "5 close-ups + squint test + missing: []",
+   "evidence": [
+    "art/renders/w9_threequarter_01.png",
+    "art/SCENE_HIERARCHY.md",
+    "art/renders/qc_notes.md"
+   ],
+   "notes": "v2 stations (2026-12-04): full structures per agent, status ring+pylons, projector displays. Rendered (stations_sheet_02). Re-export + glb_check pending, so not re-verified."
+  },
+  {
+   "id": "REQ-3D-009",
+   "area": "3d",
+   "title": "Data infrastructure: conduits, floor rings, beams, path empties",
+   "source": "PART 9 W7",
+   "stage": "W7",
+   "priority": "P2",
+   "deps": [
+    "REQ-3D-005",
+    "REQ-3D-008"
+   ],
+   "status": "verified",
+   "backend": "blender/bp_50_network.py",
+   "frontend": "three/Network.tsx",
+   "contract": "PS_NET_*",
+   "test": "path spacing check + render",
+   "evidence": [
+    "art/renders/w9_overview_02.png",
+    "art/SCENE_HIERARCHY.md"
+   ]
+  },
+  {
+   "id": "REQ-3D-010",
+   "area": "3d",
+   "title": "Materials, lights, world, five cameras",
+   "source": "PART 10 W8",
+   "stage": "W8",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-005",
+    "REQ-3D-008"
+   ],
+   "status": "implemented",
+   "backend": "blender/bp_60_look.py",
+   "frontend": "three/CameraRig.tsx",
+   "contract": "cameras names",
+   "test": "five 1080p renders, brightness hierarchy",
+   "evidence": [
+    "governance/evidence/w10/final_establishing_02.png",
+    "governance/evidence/w10/final_threequarter_02.png",
+    "governance/evidence/w10/final_battlefield_02.png",
+    "governance/evidence/w10/final_station_02.png",
+    "governance/evidence/w10/final_overview_02.png",
+    "art/renders/qc_notes.md"
+   ],
+   "notes": "Five cameras rendered 1920x1080 (shadow pool fixed). Squint test done: battlefield brightest; floor rings nearly as bright - open tuning note for W11. | Reopened 2026-12-04: battlefield v2 changed the scene; re-export, glb_check and final renders must be redone."
+  },
+  {
+   "id": "REQ-3D-011",
+   "area": "3d",
+   "title": "Animation-ready pivots and SCENE_HIERARCHY.md",
+   "source": "PART 9 W9",
+   "stage": "W9",
+   "priority": "P2",
+   "deps": [
+    "REQ-3D-008"
+   ],
+   "status": "verified",
+   "backend": "blender/bp_70_anim_ready.py",
+   "frontend": "Stations/Network",
+   "contract": "art/SCENE_HIERARCHY.md",
+   "test": "90 degree rotation render",
+   "evidence": [
+    "governance/evidence/w10/pivot_rotation.txt",
+    "governance/evidence/w10/rot90_station_02.png",
+    "governance/evidence/w10/rot90_threequarter_02.png",
+    "art/SCENE_HIERARCHY.md"
+   ],
+   "notes": "Pivots within 0.0000 m of intended axes; 90-degree rotation renders made."
+  },
+  {
+   "id": "REQ-3D-012",
+   "area": "3d",
+   "title": "Three GLBs exported, validated, names checked, budgets met, viewer matches renders",
+   "source": "PART 11 W10",
+   "stage": "W10",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-010"
+   ],
+   "status": "implemented",
+   "backend": "blender/bp_80_export.py, tools/glb_check.mjs",
+   "frontend": "public/models",
+   "contract": "scene_contract",
+   "test": "glb_check: 0 validator errors, missing: [], budgets ok",
+   "evidence": [
+    "art/EXPORT_REPORT.md",
+    "governance/evidence/w10/glb_check.md",
+    "governance/evidence/w10/viewer_threequarter.jpg",
+    "governance/evidence/w10/viewer_establishing.jpg"
+   ],
+   "notes": "Re-exported 2026-12-04 after battlefield/station/chamber v2: glb_check PASS (0 errors, 74/74 names). Status kept implemented until the three.js light-parity check in W11."
+  },
+  {
+   "id": "REQ-3D-013",
+   "area": "3d",
+   "title": "Checkpoints after every milestone",
+   "source": "Rule 11",
+   "stage": "ALL",
+   "priority": "P1",
+   "deps": [],
+   "status": "in_progress",
+   "backend": "blender/bp_common.py:save_checkpoint",
+   "frontend": "-",
+   "contract": "-",
+   "test": "checkpoint listing",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-001",
+   "area": "web",
+   "title": "Vite + React + TS + R3F app with pinned versions and proxy",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "frontend/",
+   "contract": "-",
+   "test": "npm run build",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-002",
+   "area": "web",
+   "title": "Pure reducer is the only place agent state changes",
+   "source": "PART 12, rule 2",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-EVT-001"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "src/state/warroom.ts",
+   "contract": "events.schema",
+   "test": "tests/reducer.test.ts + grep proof",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-003",
+   "area": "web",
+   "title": "Event bus: live SSE, real replay, dev fixture source; badge LIVE / REPLAY / DEV FIXTURE",
+   "source": "PART 12, rule 3, directive 5",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-WEB-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "src/events/bus.ts, ui/StatusBar.tsx",
+   "contract": "SSE/REST",
+   "test": "smoke.spec.ts badge",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-004",
+   "area": "web",
+   "title": "Battlefield instances from facts; amber confirm; unknown prototype; range rings",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-012",
+    "REQ-WEB-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "three/Battlefield.tsx",
+   "contract": "scout.*, grid.ranges_ready",
+   "test": "smoke screenshot after scout.detection_done",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-005",
+   "area": "web",
+   "title": "Routes violet, objection red, verdict green/grey-fade/amber",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-WEB-004"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "three/Routes.tsx",
+   "contract": "tactician.claim, critic.objection, gate.verdict",
+   "test": "smoke screenshots",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-006",
+   "area": "web",
+   "title": "Stations status and glyph from reducer state",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-012"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "three/Stations.tsx",
+   "contract": "agent.*",
+   "test": "smoke + reducer tests",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-007",
+   "area": "web",
+   "title": "Ledger blocks light from ledger.appended; verify pulse/red",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-012"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "three/LedgerBlocks.tsx",
+   "contract": "ledger.*",
+   "test": "smoke screenshots",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-008",
+   "area": "web",
+   "title": "Network particles and beams only during hand-offs",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P2",
+   "deps": [
+    "REQ-3D-009"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "three/Network.tsx",
+   "contract": "agent.done/agent.started",
+   "test": "reducer-derived handoff test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-009",
+   "area": "web",
+   "title": "Camera rig: five shots, keys 1-5, optional auto-follow",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P2",
+   "deps": [
+    "REQ-3D-010"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "three/CameraRig.tsx",
+   "contract": "cameras",
+   "test": "smoke 5 shot screenshots",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-010",
+   "area": "web",
+   "title": "Effects: selective bloom, vignette, quality tiers",
+   "source": "PART 12-13",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-WEB-001"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "three/Effects.tsx",
+   "contract": "-",
+   "test": "tier screenshots",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-011",
+   "area": "web",
+   "title": "ClaimsPanel with template, cited fact values, verdict, reason; click highlights",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-WEB-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "ui/ClaimsPanel.tsx",
+   "contract": "claims state",
+   "test": "component test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-012",
+   "area": "web",
+   "title": "EvidenceDrawer: fact rows, detector crop, rule source and date",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-APP-001"
+   ],
+   "status": "not_started",
+   "backend": "app/main.py crops",
+   "frontend": "ui/EvidenceDrawer.tsx",
+   "contract": "REST",
+   "test": "component test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-013",
+   "area": "web",
+   "title": "TwoSystemPanel: ordinary AI answer beside verdicts",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-EVAL-001"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "ui/TwoSystemPanel.tsx",
+   "contract": "baseline.json",
+   "test": "component test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-014",
+   "area": "web",
+   "title": "ReceiptPanel with Verify and in-browser recompute",
+   "source": "PART 12",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-LED-004",
+    "REQ-LED-006"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "ui/ReceiptPanel.tsx",
+   "contract": "receipt.ready, ledger.verify",
+   "test": "component test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-015",
+   "area": "web",
+   "title": "Connection lost: freeze states, show banner, nothing animates as work",
+   "source": "PART 12 check 3",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-WEB-003"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "bus.ts, StatusBar.tsx",
+   "contract": "SSE",
+   "test": "smoke: kill backend mid-run",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-016",
+   "area": "web",
+   "title": "2D fallback selection: no WebGL2, ?mode=2d, low FPS prompt, GLB error",
+   "source": "PART 13",
+   "stage": "W12",
+   "priority": "P1",
+   "deps": [
+    "REQ-APP-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "App.tsx",
+   "contract": "-",
+   "test": "smoke ?mode=2d and missing GLB",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-017",
+   "area": "web",
+   "title": "Performance budgets met (FPS laptop/phone, draw calls, triangles, load time)",
+   "source": "PART 11 budgets",
+   "stage": "W12",
+   "priority": "P1",
+   "deps": [
+    "REQ-WEB-004"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "FPS counter",
+   "contract": "-",
+   "test": "measured FPS report on demo laptop",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-018",
+   "area": "web",
+   "title": "Presenter debug corner: event seq and ledger hash for each change",
+   "source": "PART 15",
+   "stage": "W12",
+   "priority": "P1",
+   "deps": [
+    "REQ-WEB-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "ui/DebugCorner.tsx",
+   "contract": "envelope",
+   "test": "smoke screenshot",
+   "evidence": null
+  },
+  {
+   "id": "REQ-TEST-001",
+   "area": "tests",
+   "title": "Reducer tests for every event type + dup, gap, error, no-event idle",
+   "source": "PART 14",
+   "stage": "W11",
+   "priority": "P1",
+   "deps": [
+    "REQ-WEB-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "tests/reducer.test.ts",
+   "contract": "-",
+   "test": "npm test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-TEST-002",
+   "area": "tests",
+   "title": "Playwright smoke: replay, five shots, zero console errors, badge",
+   "source": "PART 14",
+   "stage": "W12",
+   "priority": "P1",
+   "deps": [
+    "REQ-WEB-003"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "tests/smoke.spec.ts",
+   "contract": "-",
+   "test": "npx playwright test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-DOC-001",
+   "area": "docs",
+   "title": "VERSIONS.md with exact versions",
+   "source": "Rule 14",
+   "stage": "ALL",
+   "priority": "P1",
+   "deps": [],
+   "status": "in_progress",
+   "backend": "VERSIONS.md",
+   "frontend": "-",
+   "contract": "-",
+   "test": "review",
+   "evidence": null
+  },
+  {
+   "id": "REQ-DOC-002",
+   "area": "docs",
+   "title": "STYLE.md, ASSET_MANIFEST.json, LICENCES.md, SCENE_HIERARCHY.md, EXPORT_REPORT.md, R3F_INTEGRATION.md",
+   "source": "PART 5, 16",
+   "stage": "W12",
+   "priority": "P1",
+   "deps": [],
+   "status": "not_started",
+   "backend": "art/*.md",
+   "frontend": "-",
+   "contract": "-",
+   "test": "files exist and reviewed",
+   "evidence": null
+  },
+  {
+   "id": "REQ-DEMO-001",
+   "area": "demo",
+   "title": "Demo mode: cached real recording, offline fallback model, honest REPLAY statement",
+   "source": "PART 15",
+   "stage": "W12",
+   "priority": "P1",
+   "deps": [
+    "REQ-EVT-007"
+   ],
+   "status": "not_started",
+   "backend": "tools/record_run.py",
+   "frontend": "bus.ts",
+   "contract": "-",
+   "test": "rehearsal checklist",
+   "evidence": null
+  },
+  {
+   "id": "REQ-DEMO-002",
+   "area": "demo",
+   "title": "Pitch numbers N, X, Y filled only from measured eval results",
+   "source": "PART 15",
+   "stage": "FINAL",
+   "priority": "P1",
+   "deps": [
+    "REQ-EVAL-002"
+   ],
+   "status": "not_started",
+   "backend": "eval/results",
+   "frontend": "-",
+   "contract": "-",
+   "test": "numbers trace to results file",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SRC-002",
+   "area": "sources",
+   "title": "Ownership check with in-game API token (verify_player_token); never ask for game login",
+   "source": "G D1, W7",
+   "stage": "M2a",
+   "priority": "P0",
+   "deps": [
+    "REQ-SRC-001"
+   ],
+   "status": "not_started",
+   "backend": "sources/account.py",
+   "frontend": "ui/PlayerForm.tsx",
+   "contract": "facts.recorded",
+   "test": "tests_py/test_account.py (mocked API transport)",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SRC-003",
+   "area": "sources",
+   "title": "War and CWL calendar facts (get_current_war, get_league_group); private war log -> player-entered war start, tagged",
+   "source": "G D1, W5",
+   "stage": "M2a",
+   "priority": "P0",
+   "deps": [
+    "REQ-SRC-001"
+   ],
+   "status": "not_started",
+   "backend": "sources/account.py",
+   "frontend": "ui/PlayerForm.tsx",
+   "contract": "facts.recorded",
+   "test": "tests_py/test_account.py::test_private_warlog",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SRC-004",
+   "area": "sources",
+   "title": "API resilience: coc.py login renewing IP-bound key, cached snapshot with timestamp, age shown",
+   "source": "G D1, W6, judge Q5",
+   "stage": "M2a",
+   "priority": "P0",
+   "deps": [
+    "REQ-SRC-001"
+   ],
+   "status": "not_started",
+   "backend": "sources/account.py, data/demo/",
+   "frontend": "ui/StatusBar data age",
+   "contract": "facts.recorded",
+   "test": "tests_py/test_account.py::test_cache_fallback",
+   "evidence": null
+  },
+  {
+   "id": "REQ-DATA-001",
+   "area": "data",
+   "title": "M2c labelled data: ~12 MVP classes + 'other building' + 'unknown'; ~300 own screenshots target; Label Studio; Grounding DINO pre-labels",
+   "source": "G D5, detector plan, M2c",
+   "stage": "M2c",
+   "priority": "P0",
+   "deps": [],
+   "status": "not_started",
+   "backend": "data/raw, data/labels, vision/prelabel.py",
+   "frontend": "-",
+   "contract": "YOLO label format",
+   "test": "tools/data_report.py counts per class/TH/scenery",
+   "evidence": null,
+   "notes": "Needs BLK-002 / BLK-005."
+  },
+  {
+   "id": "REQ-DATA-002",
+   "area": "data",
+   "title": "Frozen test split by base (20%), labelled by two people separately, agreement reported, frozen before training",
+   "source": "G detector plan, W22",
+   "stage": "M2c",
+   "priority": "P0",
+   "deps": [
+    "REQ-DATA-001"
+   ],
+   "status": "not_started",
+   "backend": "data/test_locked/, tools/split_by_base.py",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tools/split_by_base.py proves no base in both splits; agreement score file",
+   "evidence": null
+  },
+  {
+   "id": "REQ-DATA-003",
+   "area": "data",
+   "title": "Privacy: blur chat and name areas before saving screenshots; store only cropped base and derived map",
+   "source": "G W8",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [],
+   "status": "not_started",
+   "backend": "vision/redact.py",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tests_py/test_redact.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-006",
+   "area": "scout",
+   "title": "VLM cross-check of detections; YOLO/VLM disagreement -> one-tap confirm queue",
+   "source": "G D4, arrow 4",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-001"
+   ],
+   "status": "not_started",
+   "backend": "vision/crosscheck.py",
+   "frontend": "ui/ConfirmQueue.tsx",
+   "contract": "scout.detection_done status=confirm",
+   "test": "tests_py/test_crosscheck.py",
+   "evidence": null,
+   "notes": "Needs Gemini key (BLK-003)."
+  },
+  {
+   "id": "REQ-SCOUT-007",
+   "area": "scout",
+   "title": "Thresholds 0.75 / 0.40 tuned on validation split; below 0.40 not placed but counted ('N possible buildings not shown')",
+   "source": "G detector plan",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/scout.py",
+   "frontend": "Battlefield + StatusBar hidden count",
+   "contract": "scout.detection_done.hidden_count",
+   "test": "tests_py/test_scout.py::test_thresholds",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-008",
+   "area": "scout",
+   "title": "Count check vs max per Town Hall from Rules Pack; shortfall asks for a second screenshot",
+   "source": "G detector plan, W3",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-RULE-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/scout.py",
+   "frontend": "ui/ScoutWarnings.tsx",
+   "contract": "scout.detection_done.count_warnings",
+   "test": "tests_py/test_scout.py::test_count_check",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-009",
+   "area": "scout",
+   "title": "Grid auto-fit (RANSAC over footprints) with fit score recorded as a fact; two-tap corner fallback when score is low",
+   "source": "G D6",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-001",
+    "REQ-RULE-001"
+   ],
+   "status": "not_started",
+   "backend": "vision/grid.py",
+   "frontend": "ui/TwoTapFit.tsx",
+   "contract": "scout.detection_done.grid_fit",
+   "test": "tests_py/test_grid.py::test_fit_and_fallback",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-010",
+   "area": "scout",
+   "title": "Corrections: confirm, change class, drag box, add missing; source 'player-corrected'; saved for retraining",
+   "source": "G detector plan",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-004"
+   ],
+   "status": "not_started",
+   "backend": "app/main.py, data/corrections/",
+   "frontend": "ui/EvidenceDrawer.tsx",
+   "contract": "scout.correction",
+   "test": "tests_py/test_api.py::test_correction_kinds",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-011",
+   "area": "scout",
+   "title": "Scout hands a threat list (Infernos, Scattershots, Air Defenses, CC range) to the Tactician as typed claims",
+   "source": "G arrow 10",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-TPL-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/scout.py",
+   "frontend": "ClaimsPanel",
+   "contract": "tactician.claim (agent=scout)",
+   "test": "tests_py/test_scout.py::test_threat_claims",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SCOUT-012",
+   "area": "scout",
+   "title": "Screenshot bytes hashed; blueprint tied to that exact picture",
+   "source": "G hashing table",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-LED-002"
+   ],
+   "status": "not_started",
+   "backend": "agents/scout.py",
+   "frontend": "ReceiptPanel",
+   "contract": "scout.detection_done.image_hash",
+   "test": "tests_py/test_scout.py::test_image_hash",
+   "evidence": null
+  },
+  {
+   "id": "REQ-RULE-002",
+   "area": "rules",
+   "title": "Rule status confirmed / contested / unknown; contested hero rule (R-041) with three sources; safe side used and explained",
+   "source": "G D7, W10",
+   "stage": "M2b",
+   "priority": "P0",
+   "deps": [
+    "REQ-RULE-001"
+   ],
+   "status": "not_started",
+   "backend": "rules/rules_pack.yaml",
+   "frontend": "EvidenceDrawer",
+   "contract": "gate.verdict reason",
+   "test": "tests_py/test_rules_pack.py::test_contested",
+   "evidence": null
+  },
+  {
+   "id": "REQ-RULE-003",
+   "area": "rules",
+   "title": "Rules Pack hashed on load; 'valid from' dates; 'Rules Pack may be out of date' banner after a newer game update",
+   "source": "G hashing, W9, judge Q8",
+   "stage": "M2b",
+   "priority": "P0",
+   "deps": [
+    "REQ-RULE-001"
+   ],
+   "status": "not_started",
+   "backend": "rules/load_rules.py",
+   "frontend": "ui/StatusBar banner",
+   "contract": "receipt.ready.rules_hash",
+   "test": "tests_py/test_rules_pack.py::test_hash_and_staleness",
+   "evidence": null
+  },
+  {
+   "id": "REQ-TAC-003",
+   "area": "tactician",
+   "title": "One prompt file per agent in agents/prompts/, shown to judges",
+   "source": "G folder tree",
+   "stage": "M5",
+   "priority": "P0",
+   "deps": [
+    "REQ-TAC-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/prompts/*.txt",
+   "frontend": "ui/About prompts view",
+   "contract": "-",
+   "test": "files exist and are loaded by agents",
+   "evidence": null
+  },
+  {
+   "id": "REQ-TAC-004",
+   "area": "tactician",
+   "title": "Tactician revises the plan after a Critic objection with a trace; opinion alone cannot send it back",
+   "source": "G arrow 13, beat 4",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-CRIT-002"
+   ],
+   "status": "not_started",
+   "backend": "agents/loop.py, agents/tactician.py",
+   "frontend": "Routes revised route",
+   "contract": "tactician.claim (revision_of)",
+   "test": "tests_py/test_loop.py::test_revision",
+   "evidence": null
+  },
+  {
+   "id": "REQ-REV-004",
+   "area": "reviewer",
+   "title": "Claim gate after every agent: facts exist, match, not contested, not stale",
+   "source": "G D10, arrow 11",
+   "stage": "M4",
+   "priority": "P0",
+   "deps": [
+    "REQ-TPL-002"
+   ],
+   "status": "not_started",
+   "backend": "core/gate.py",
+   "frontend": "ClaimsPanel",
+   "contract": "gate.verdict",
+   "test": "tests_py/test_gate.py::test_stale_and_contested",
+   "evidence": null
+  },
+  {
+   "id": "REQ-REV-005",
+   "area": "reviewer",
+   "title": "Layer 4 whole-plan re-check (e.g. two entries exposed to the same Inferno at the same time)",
+   "source": "G Layer 4",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-REV-001"
+   ],
+   "status": "not_started",
+   "backend": "core/gate.py:check_plan",
+   "frontend": "ClaimsPanel plan-level verdict",
+   "contract": "plan.reviewed",
+   "test": "tests_py/test_gate.py::test_whole_plan",
+   "evidence": null
+  },
+  {
+   "id": "REQ-REV-006",
+   "area": "reviewer",
+   "title": "LLM only writes friendly wording of verdicts; never changes a decision",
+   "source": "G arrow 12",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-REV-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/reviewer.py",
+   "frontend": "ClaimsPanel",
+   "contract": "-",
+   "test": "tests_py/test_reviewer.py::test_wording_cannot_flip",
+   "evidence": null
+  },
+  {
+   "id": "REQ-REV-007",
+   "area": "reviewer",
+   "title": "Votes count for nothing; every claim flip is logged (sycophancy guard)",
+   "source": "G W11, judge Q7",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-REV-003"
+   ],
+   "status": "not_started",
+   "backend": "core/gate.py",
+   "frontend": "-",
+   "contract": "ledger kind=claim_flip",
+   "test": "tests_py/test_gate.py::test_flip_logged",
+   "evidence": null
+  },
+  {
+   "id": "REQ-TPL-003",
+   "area": "templates",
+   "title": "opinion() claims shown grey 'opinion, not verified' and never used for a decision; hidden_risk must be probabilistic",
+   "source": "G Layer 1",
+   "stage": "M4",
+   "priority": "P0",
+   "deps": [
+    "REQ-TPL-001"
+   ],
+   "status": "not_started",
+   "backend": "core/templates.py",
+   "frontend": "ClaimsPanel",
+   "contract": "gate.verdict",
+   "test": "tests_py/test_templates.py::test_opinion_and_hidden_risk",
+   "evidence": null
+  },
+  {
+   "id": "REQ-TPL-004",
+   "area": "templates",
+   "title": "Planted wrong conclusion with a valid fact ID is rejected (M4 done-when)",
+   "source": "G M4",
+   "stage": "M4",
+   "priority": "P0",
+   "deps": [
+    "REQ-TPL-002"
+   ],
+   "status": "not_started",
+   "backend": "core/templates.py",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tests_py/test_templates.py::test_planted_wrong_conclusion",
+   "evidence": null
+  },
+  {
+   "id": "REQ-LOOP-003",
+   "area": "pipeline",
+   "title": "Pydantic validation at every hand-off; one retry with the error message; then step 'failed safely' and skipped",
+   "source": "G W12",
+   "stage": "M7",
+   "priority": "P0",
+   "deps": [
+    "REQ-LOOP-001"
+   ],
+   "status": "not_started",
+   "backend": "agents/loop.py",
+   "frontend": "Stations error state",
+   "contract": "run.error / agent.done",
+   "test": "tests_py/test_loop.py::test_bad_json_retry_then_fail_safe",
+   "evidence": null
+  },
+  {
+   "id": "REQ-LLM-001",
+   "area": "llm",
+   "title": "Model routing: Groq for agents, Gemini for vision cross-check / verifier, Ollama offline fallback; every answer cached by input hash",
+   "source": "G D9, W21",
+   "stage": "M5",
+   "priority": "P0",
+   "deps": [],
+   "status": "not_started",
+   "backend": "agents/llm.py, store/llm_cache/",
+   "frontend": "-",
+   "contract": "-",
+   "test": "tests_py/test_llm.py::test_cache_and_fallback",
+   "evidence": null,
+   "notes": "Needs BLK-003."
+  },
+  {
+   "id": "REQ-CRIT-003",
+   "area": "critic",
+   "title": "Determinism: same input -> same trace",
+   "source": "G M6",
+   "stage": "M6",
+   "priority": "P0",
+   "deps": [
+    "REQ-CRIT-002"
+   ],
+   "status": "not_started",
+   "backend": "sim/pathcheck.py",
+   "frontend": "-",
+   "contract": "critic.objection",
+   "test": "tests_py/test_pathing.py::test_deterministic",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVAL-003",
+   "area": "eval",
+   "title": "20 planted false claims (valid fact IDs, wrong conclusions); report catch rate out of 20",
+   "source": "G 6.6",
+   "stage": "M9",
+   "priority": "P0",
+   "deps": [
+    "REQ-TPL-004"
+   ],
+   "status": "not_started",
+   "backend": "eval/planted_claims.json, eval/hallucination_test.py",
+   "frontend": "-",
+   "contract": "eval/results",
+   "test": "results file has 20 items",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVAL-004",
+   "area": "eval",
+   "title": "Ablation V0-V4 (single agent, 2 agents, 2+templates, full MVP, minus second verifier): false claims per 100 and planted catches each",
+   "source": "G 6.6 Test 2",
+   "stage": "M9",
+   "priority": "P0",
+   "deps": [
+    "REQ-EVAL-002"
+   ],
+   "status": "not_started",
+   "backend": "eval/ablation.py",
+   "frontend": "-",
+   "contract": "eval/results/ablation.json",
+   "test": "results file has 5 variants",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVAL-005",
+   "area": "eval",
+   "title": "Detector report: per-class precision/recall on frozen split, weakest scenery, corrections per screenshot",
+   "source": "G M3, 6.6 Test 3",
+   "stage": "M3",
+   "priority": "P0",
+   "deps": [
+    "REQ-SCOUT-001",
+    "REQ-DATA-002"
+   ],
+   "status": "not_started",
+   "backend": "eval/detector_eval.py",
+   "frontend": "-",
+   "contract": "eval/results/detector.json",
+   "test": "file exists with per-class numbers",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVAL-006",
+   "area": "eval",
+   "title": "Hallucination labels by two teammates separately; agreement reported",
+   "source": "G 6.6 Test 1",
+   "stage": "M9",
+   "priority": "P0",
+   "deps": [
+    "REQ-EVAL-002"
+   ],
+   "status": "not_started",
+   "backend": "eval/labels/",
+   "frontend": "-",
+   "contract": "eval/results/agreement.json",
+   "test": "agreement file exists",
+   "evidence": null
+  },
+  {
+   "id": "REQ-EVAL-007",
+   "area": "eval",
+   "title": "One slide: false claims A vs B, planted catch rate, ablation line, weakest-class recall, each with n",
+   "source": "G 6.6",
+   "stage": "M9",
+   "priority": "P0",
+   "deps": [
+    "REQ-EVAL-003",
+    "REQ-EVAL-004",
+    "REQ-EVAL-005"
+   ],
+   "status": "not_started",
+   "backend": "eval/make_slide.py",
+   "frontend": "-",
+   "contract": "-",
+   "test": "every number traces to a results file",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-019",
+   "area": "web",
+   "title": "Works on a phone browser (M8 done-when)",
+   "source": "G M8",
+   "stage": "M8a",
+   "priority": "P0",
+   "deps": [
+    "REQ-APP-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "frontend responsive + 2D",
+   "contract": "-",
+   "test": "smoke.spec.ts at 375x812",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-020",
+   "area": "web",
+   "title": "Every card shows confidence and assumptions; 'advice, not a guarantee' footer; hash wording (proves unchanged, not true)",
+   "source": "G W19, W20c",
+   "stage": "M8a",
+   "priority": "P0",
+   "deps": [
+    "REQ-WEB-011"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "ui/ClaimsPanel.tsx, ui/Disclaimer.tsx",
+   "contract": "-",
+   "test": "smoke.spec.ts text present",
+   "evidence": null
+  },
+  {
+   "id": "REQ-WEB-021",
+   "area": "web",
+   "title": "Click a claim -> box on the screenshot, API value, rule source and date, recomputed check (two-system evidence on click)",
+   "source": "G 5.2, judge Q1",
+   "stage": "M8a",
+   "priority": "P0",
+   "deps": [
+    "REQ-WEB-012"
+   ],
+   "status": "not_started",
+   "backend": "app/main.py crops",
+   "frontend": "ui/EvidenceDrawer.tsx",
+   "contract": "REST",
+   "test": "component test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-DEMO-003",
+   "area": "demo",
+   "title": "M10: full demo runs with the network unplugged (cached player + base, warmed model cache, offline model, hotspot)",
+   "source": "G M10",
+   "stage": "M10",
+   "priority": "P0",
+   "deps": [
+    "REQ-LLM-001",
+    "REQ-SRC-004"
+   ],
+   "status": "not_started",
+   "backend": "data/demo/",
+   "frontend": "-",
+   "contract": "-",
+   "test": "rehearsal log with network disabled",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SAFE-005",
+   "area": "safety",
+   "title": "README credits CC BY datasets; required line 'This material is unofficial and is not endorsed by Supercell.'",
+   "source": "G sources, W18",
+   "stage": "M8a",
+   "priority": "P0",
+   "deps": [],
+   "status": "not_started",
+   "backend": "README.md",
+   "frontend": "ui/Disclaimer.tsx",
+   "contract": "-",
+   "test": "grep README + smoke",
+   "evidence": null
+  },
+  {
+   "id": "REQ-SAFE-006",
+   "area": "safety",
+   "title": "No input-sending or memory-reading library anywhere in the code (show it to judges)",
+   "source": "G W17, judge Q9",
+   "stage": "ALL",
+   "priority": "P0",
+   "deps": [],
+   "status": "not_started",
+   "backend": "tools/forbidden_scan.py",
+   "frontend": "-",
+   "contract": "-",
+   "test": "forbidden_scan exits 0",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X1-001",
+   "area": "stretch-x1",
+   "title": "Approximate grid simulator: A* troops, defenses fire in range, walls slow paths; labelled 'approximate simulator' everywhere",
+   "source": "G D11, X1",
+   "stage": "X1",
+   "priority": "P2",
+   "deps": [
+    "REQ-CRIT-002"
+   ],
+   "status": "not_started",
+   "backend": "sim/grid_sim.py",
+   "frontend": "Routes",
+   "contract": "critic.objection kind=simulation",
+   "test": "tests_py/test_grid_sim.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X1-002",
+   "area": "stretch-x1",
+   "title": "Trap guess map: design-pattern prior + replay-revealed traps; every trap tagged guessed / revealed",
+   "source": "G D11b",
+   "stage": "X1",
+   "priority": "P2",
+   "deps": [
+    "REQ-X1-001"
+   ],
+   "status": "not_started",
+   "backend": "sim/traps.py",
+   "frontend": "Battlefield trap markers",
+   "contract": "facts kind=trap",
+   "test": "tests_py/test_traps.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X1-003",
+   "area": "stretch-x1",
+   "title": "Monte Carlo 200-500 runs (cap 500, vectorised): relative risk + risk heatmap",
+   "source": "G D11, W15",
+   "stage": "X1",
+   "priority": "P2",
+   "deps": [
+    "REQ-X1-002"
+   ],
+   "status": "not_started",
+   "backend": "sim/montecarlo.py",
+   "frontend": "three heatmap + 2D heatmap",
+   "contract": "critic.objection.heatmap",
+   "test": "tests_py/test_montecarlo.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X1-004",
+   "area": "stretch-x1",
+   "title": "Calibration vs >=20 real replays: Kendall tau, MAE at 30s/60s/end, pairwise ranking accuracy, bootstrap 90% intervals; rank only when gap > error bar",
+   "source": "G 3.7",
+   "stage": "X1",
+   "priority": "P2",
+   "deps": [
+    "REQ-X1-001"
+   ],
+   "status": "not_started",
+   "backend": "sim/calibrate.py, eval/calibrate_sim.py",
+   "frontend": "-",
+   "contract": "eval/results/calibration.json",
+   "test": "results file",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X2-001",
+   "area": "stretch-x2",
+   "title": "Timers: OCR of builder/Lab screenshots + one-tap confirm; facts T-xxx 'player-confirmed'",
+   "source": "G D2, X2",
+   "stage": "X2",
+   "priority": "P2",
+   "deps": [
+    "REQ-LED-002"
+   ],
+   "status": "not_started",
+   "backend": "sources/timers.py",
+   "frontend": "ui/TimerConfirm.tsx",
+   "contract": "facts.recorded",
+   "test": "tests_py/test_timers.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X2-002",
+   "area": "stretch-x2",
+   "title": "Upgrade & Economy agent with OR-Tools CP-SAT: builders, Lab, storage caps, heroes free on war days; infeasibility -> relax soft rules in fixed order and explain",
+   "source": "G D12, W16",
+   "stage": "X2",
+   "priority": "P2",
+   "deps": [
+    "REQ-X2-001",
+    "REQ-RULE-002",
+    "REQ-SRC-003"
+   ],
+   "status": "not_started",
+   "backend": "plan/solver.py, agents/economy.py",
+   "frontend": "Economy station",
+   "contract": "economy.* events (to add to schema when built)",
+   "test": "tests_py/test_solver.py",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X2-003",
+   "area": "stretch-x2",
+   "title": "Greedy baseline + schedule test on 50 scripted villages (hero conflicts, idle builder-hours, overflows): solver vs greedy vs chatbot",
+   "source": "G D12, D16",
+   "stage": "X2",
+   "priority": "P2",
+   "deps": [
+    "REQ-X2-002"
+   ],
+   "status": "not_started",
+   "backend": "plan/greedy.py, eval/schedule_test.py",
+   "frontend": "-",
+   "contract": "eval/results/schedule.json",
+   "test": "results file",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X2-004",
+   "area": "stretch-x2",
+   "title": "Village mode screen: day-by-day schedule, 'why' links, constraint receipts, draft until inputs confirmed, unconfirmed-input tags",
+   "source": "G faces, W20b",
+   "stage": "X2",
+   "priority": "P2",
+   "deps": [
+    "REQ-X2-002"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "ui/Schedule.tsx",
+   "contract": "-",
+   "test": "component test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X2-005",
+   "area": "stretch-x2",
+   "title": "Sixth specialist (Upgrade & Economy) represented in the 3D room and event contract when built",
+   "source": "G five specialists table",
+   "stage": "X2",
+   "priority": "P2",
+   "deps": [
+    "REQ-X2-002"
+   ],
+   "status": "not_started",
+   "backend": "contracts/*",
+   "frontend": "Stations",
+   "contract": "agent key 'economy' (not yet in contract)",
+   "test": "contract + render",
+   "evidence": null,
+   "notes": "The guide's specialist table lists Economy as one of five; the MVP core replaces it with Proof Ledger. Tracked so it is not lost."
+  },
+  {
+   "id": "REQ-X3-001",
+   "area": "stretch-x3",
+   "title": "Precomputed callout script from a checked plan; second screen, Web Speech, tap Go; Shift +5 s / Skip / Stop; labelled 'not real-time coaching'",
+   "source": "G D15, X3",
+   "stage": "X3",
+   "priority": "P2",
+   "deps": [
+    "REQ-REV-003"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "ui/LiveCallouts.tsx",
+   "contract": "-",
+   "test": "component test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X3-002",
+   "area": "stretch-x3",
+   "title": "Tournament mode turns live callouts off",
+   "source": "G W23",
+   "stage": "X3",
+   "priority": "P2",
+   "deps": [
+    "REQ-X3-001"
+   ],
+   "status": "not_started",
+   "backend": "-",
+   "frontend": "ui/Settings",
+   "contract": "-",
+   "test": "component test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X4-001",
+   "area": "stretch-x4",
+   "title": "Clan war board: who attacks which base with which checked plan",
+   "source": "G X4",
+   "stage": "X4",
+   "priority": "P2",
+   "deps": [
+    "REQ-REV-003"
+   ],
+   "status": "not_started",
+   "backend": "app/main.py /clan",
+   "frontend": "ui/ClanBoard.tsx",
+   "contract": "-",
+   "test": "component test",
+   "evidence": null
+  },
+  {
+   "id": "REQ-X5-001",
+   "area": "stretch-x5",
+   "title": "Replay-revealed traps: player marks traps that fired in a clanmate's attack; become facts 'revealed by replay (attack #n)'",
+   "source": "G D3, X5",
+   "stage": "X5",
+   "priority": "P2",
+   "deps": [
+    "REQ-SCOUT-002"
+   ],
+   "status": "not_started",
+   "backend": "app/main.py",
+   "frontend": "ui/TrapMarking.tsx",
+   "contract": "facts kind=trap",
+   "test": "tests_py/test_traps.py::test_revealed",
+   "evidence": null
+  },
+  {
+   "id": "REQ-3D-014",
+   "area": "3d",
+   "title": "Fantasy battlefield v2: floating island, integrated 44x44 lawn grid, water, nature, detailed original buildings, walled illustrative showcase base",
+   "source": "user direction 2026-12-04 (PRIORITY 1)",
+   "stage": "W5b",
+   "priority": "P1",
+   "deps": [
+    "REQ-3D-005",
+    "REQ-3D-006"
+   ],
+   "status": "implemented",
+   "backend": "blender/bp_22_island.py, bp_32_fantasy_kit.py, bp_35_showcase.py",
+   "frontend": "three/Battlefield.tsx (attract view, labelled SHOWCASE)",
+   "contract": "PS_BF_Terrain/Lawn/Water/Waterfall/Nature, PS_ASSET_* (same names), SHOWCASE_LAYOUT",
+   "test": "occupancy check 0 overlaps; renders; budgets; glb_check after re-export",
+   "evidence": null,
+   "notes": "Rendered (w9_battlefield_02, w9_threequarter_02). Not yet re-exported/validated as GLB; cliff/waterfall polish open. Showcase is illustrative and must be labelled; it never stands in for a detection (REQ-3D-007 stays blocked)."
+  }
+ ],
+ "priority_meaning": {
+  "P0": "MVP core (guide Tier 1, M0-M10): mandatory",
+  "P1": "3D war room must-finish and system integration: mandatory",
+  "P2": "should finish (3D) and guide stretch tier X1-X5: not part of --final pass, but every one is reported as built or NOT BUILT in the final audit; never silently dropped",
+  "P3": "only if time remains"
+ },
+ "decisions": [
+  {
+   "date": "2026-12-04",
+   "decision": "Stretch tier X1-X5 stays P2: tracked and reported as built / NOT BUILT in the final audit, not required for --final to pass.",
+   "by": "user"
+  },
+  {
+   "date": "2026-12-04",
+   "decision": "Battlefield becomes a fantasy diorama with an illustrative showcase base (user direction). Showcase shown only in idle/attract mode with the label 'SHOWCASE LAYOUT - illustrative, not a detected base'; runs show detection-driven buildings only. Supercell images from the user's zips are not used or converted to 3D; the vision dataset may be used later for Scout training (BLK-002).",
+   "by": "user + Claude"
+  }
+ ]
+}

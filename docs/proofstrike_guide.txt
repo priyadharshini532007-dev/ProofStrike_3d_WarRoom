@@ -1,0 +1,1143 @@
+
+
+Proofstrike War Room
+
+- 
+
+- 
+
+# Proofstrike
+Clash of Clans AI War Room · "No call reaches you unproven" · 7 sections · v2, 4 Dec 2026 (after judge review)
+1 · Problem statement
+0011.1 The problem, point by point0021.2 What we build: Proofstrike0031.3 What it does, fixes, resolves, improves0041.4 Who it serves and the honest limits2 · Reasoning
+0052.1 Real incidents that keep recurring0062.2 Research calling for action0072.3 What Proofstrike adds beyond them0082.4 What your datasets say3 · Technical approach
+0093.1 The whole flow, start to end0103.2 D1–D2 Getting the player's real account0113.3 D3–D5 Reading the enemy base0123.4 D6–D7 Map and rules0133.5 D8–D10 The agent team and the claim gate0143.6 Checking the conclusion, not just the citation0153.7 D11–D12 Testing the attack and planning upgrades0163.8 D13–D16 Proof, screens, live and evaluation0173.9 Your picks in one page4 · Drawbacks
+0184.1 How we audited ourselves0194.2 Reading the base and the account0204.3 Rules, agents and the simulator0214.4 Showing it live and the real world5 · Scenario
+0225.1 The peak moment0235.2 The two-system demo6 · Roadmap
+0246.1 Build order: MVP core, then stretch0256.2 Every folder and file0266.3 Data shapes, hashes and where they happen0276.4 The whole system in one picture0286.5 The 10 judge questions, answered0296.6 Proof plan: hallucination test and ablation7 · References
+0307.1 All sources0317.2 Version history
+
+← PrevNext →
+
+Section 1 · Problem statement
+
+## The problem, broken into points
+Why one AI chatbot cannot safely coach a Clash of Clans player
+
+Clash of Clans asks a player to be good at two very different games at the same time. One is a fast tactical game that lasts about three minutes per raid. The other is a slow economy game that runs for weeks of builder, Laboratory and hero timers. Today players get help from YouTube videos, base-copy sites, upgrade trackers and, more and more, general AI chatbots. None of these sees this player's real account, this enemy base and this week's war calendar together, and checks its own advice before giving it.
+
+### The problem in 12 points
+
+- Two games with opposite clocks. A raid needs decisions in seconds: where to enter, when to drop the Rage spell, when to trigger a hero ability. Village time needs decisions over days: which builder takes which upgrade, what the Laboratory researches next, when a hero goes down. One assistant has to switch between "now" and "next week".
+
+- A war base is a picture, and AI reads pictures badly. Vision-language models get only 58% on simple tasks like counting overlapping circles (Rahmanzadehgervi et al., 2024). A war base has 60+ buildings packed together. A chatbot that "looks" at a screenshot can invent an Air Defense that isn't there or miss an Inferno Tower.
+
+- The most important things on an enemy base are invisible. Traps are hidden while scouting, and Clan Castle troops are unknown. A chatbot that speaks confidently about "the Seeking Air Mine at the top" is making it up. Honest advice has to be a probability, not a fact.
+
+- The rules change every few months. On 25 Nov 2024 the Town Hall 17 update removed hero altars and added the Hero Hall, which caps every hero's level (Supercell). A chatbot trained earlier will give advice for a game that no longer exists.
+
+- Even in 2026, sources disagree on basic rules. On whether heroes can fight while upgrading, one site called it a bug (24 Feb 2026), another reported an official change limited to friendly battles (Mar 2026, unverified), and a third said "No" outright (28 Aug 2026). An AI that picks one at random tells the player the wrong thing with full confidence.
+
+- The chatbot forgets your real account. It does not know your Archer Queen's level, your hero equipment, or that your Laboratory is idle. It gives "generic Town Hall 15" advice to a player who is half-maxed.
+
+- Timing mistakes are costly and silent. Put a key hero into a multi-day upgrade the day before Clan War League (CWL) starts, and the clan loses stars for a week. Nobody warns you, because the upgrade screen does not know about the war calendar.
+
+- Builders and the Laboratory sit idle. Two builders finish in the middle of the night, the Laboratory has been empty for hours. Trackers show the timers, but they don't produce a plan that respects war days, resources and storage caps together.
+
+- "Many AI agents" is not automatically better. Research shows that agents debating each other can talk a correct agent into a wrong answer through sycophancy and conformity (Wynn et al., 2025; Yao et al., 2025). Simply adding five personas can make advice worse.
+
+- Live help must be fast and must not play for you. Large models are too slow for real-time play (VideoGameBench, 2025; STAR, 2026). And anything that taps the screen, reads game memory or automates play breaks Supercell's Terms of Service and leads to permanent bans (Supercell, 30 Apr 2024 and 26 Jun 2024).
+
+- No proof is shown. When a chatbot says "attack from 6 o'clock", the player can't see why, what it assumed, or how sure it is. Advice without receipts can't be trusted or learned from.
+
+- Clans coordinate badly. The war leader gives orders over chat while each member runs their own plan. There is no shared, checked picture of "who attacks which base with what, and why".
+
+The core problem in one line: players need a team of AI specialists whose every claim is checked against real facts (their account, the current rules, the actual base) before it reaches them, for both the three-minute raid and the three-week upgrade plan, without ever touching the game controls.
+
+Note: the two scenarios in the problem card (war prep and village time) are use cases that show the problem. The thing we build is the verified agent team underneath them, so it works for any base and any account, not only those two moments.
+Next: What we build: Proofstrike →
+Section 1 · Problem statement
+
+## What we build: Proofstrike
+A war room of AI specialists where no call reaches you unproven
+
+Proofstrike is a web app (works on a laptop or a second phone beside your game phone). It runs a team of five AI specialists. Their job titles come from the problem statement, but each one has a tool it must use and a proof it must attach. An agent that only "has an opinion" is not allowed to speak.
+
+### The one sharp idea
+
+Every sentence an agent says is a typed claim in a fixed template, every claim must point to a fact, and code recomputes the claim's conclusion from the fact values in the Fact Ledger: an official account reading, a versioned game rule with its source and date, a detected building with its box and confidence, or a simulation result. A claim with no fact behind it, or whose conclusion doesn't follow from the fact, is struck out before the player sees it.
+
+### The five specialists and what makes each one trustworthy
+
+| Agent | Its job | The tool it must use | The proof it must attach | 
+| Scout | Turns a screenshot of the enemy base into a map: every defense, its position on the 44×44 tile grid, its range circle. | A trained building detector + grid fitting (not a chatbot guessing from pixels). | Box, class, confidence and grid tile for every building. Low-confidence items are flagged for the player to confirm with one tap. | 
+| Battle Tactician | Proposes the army, the entry side, the funnel, spell drops and hero timings. | The player's real army and levels from the official API; the Scout's map. | Each step cites the buildings it targets and the troop levels it assumes. | 
+| Critic | Attacks the plan: trap zones, pathing traps, Clan Castle pull, hero walking into an Inferno pocket. | The Pathing Sandbox: a coarse simulator that runs the plan hundreds of times over different guesses of where hidden traps are. | A simulation trace. The Critic is not allowed to disagree by opinion, only by showing a run where the plan fails. | 
+| Upgrade & Economy | Plans builders, Laboratory, hero, equipment and magic-item use for the next days. | A constraint solver (it finds a schedule that breaks no rule) + the war calendar from the official API. | Each upgrade line cites the timer, the resource, and the war-day check it passed. | 
+| Chief Reviewer | The last gate. Shows the player only what survived. | Claim templates whose conclusions are recomputed by plain code from the fact values, plus a second, independent model that sees only the facts and the claim. | Each claim shown beside its exact fact values; a receipt listing what was checked and struck, the rules-pack version and data time stamps. | 
+
+### What gets built: a hard MVP core, then a stretch tier
+
+The judge's warning was right: all of this together is several projects. So Proofstrike is built in two tiers. The MVP core is the product we promise and prove. The stretch tier is only built once the core works end to end (see 6.1).
+
+#### MVP core (promised)
+- Scout: one real base screenshot → boxes, confidence, grid tiles, one-tap correction.
+- Battle Tactician: attack plan as typed claims, using the player's levels (API, or typed in).
+- Critic: explicit rules + a limited pathing check (hero path vs defense ranges), clearly labelled approximate.
+- Chief Reviewer: claim-to-evidence check + second verifier; rejects unsupported claims.
+- Proof Ledger: every accepted and rejected claim, its evidence, the reason and its hash.
+
+#### Stretch tier (only if the core is done)
+- Full Monte Carlo over trap guesses (X1)
+- Upgrade & Economy agent with CP-SAT solver + OCR timers (X2)
+- Precomputed live voice callouts (X3)
+- Clan war board (X4)
+- Clanmate-replay trap marking (X5)
+
+#### Not promised at all
+- Adaptive real-time coaching during a raid
+- Exact star predictions
+- Recognising every skin, scenery and new building
+
+### The faces of the product (tier marked)
+
+- War Prep mode · MVPUpload a base screenshot → annotated attack blueprint with risk heatmap, struck claims shown in grey, and a "why" for each step.
+- Callout script · stretch X3A precomputed script of callouts from the verified plan, played on a timer after the player taps "Go". It is not adaptive: it can't see a failed funnel or a stray troop. It is a rehearsed coach's script, nothing more.
+- Village mode · stretch X2Account + timers in → a day-by-day upgrade schedule that never puts a hero you need down on a war day, never overflows storage, never leaves a builder idle.
+- Clan mode · stretch X4The war leader sees a checked board of who attacks which base with which plan.
+
+### What it is NOT
+
+- It never taps the screen, never reads game memory, never uses modded clients or private servers. The player plays every troop by hand. (This is what keeps the player inside Supercell's rules.)
+
+- It never asks for the player's game login. Ownership is proven with the in-game API token, which the official API checks (verify_player_token).
+
+- It does not claim to know hidden traps. It shows where traps probably are and how much the plan depends on that guess.
+
+Next: What it does, fixes, resolves and improves →
+Section 1 · Problem statement
+
+## What it does, fixes, resolves and improves
+Each point of the problem, matched to the part that answers it
+
+| Problem point | What Proofstrike does | Fixes / resolves / improves | How we will measure it | 
+| 2 · AI misreads the base | The Scout uses a trained detector and snaps every building onto the tile grid. A language model never decides positions. | Fixes invented or missing defenses. | Detection precision/recall on a held-out set of labelled screenshots; count of "phantom building" claims vs a chatbot baseline. | 
+| 3 · Hidden traps and CC troops | MVP: the Critic flags where the plan depends on unseen traps. Stretch: it runs the approximate simulator over many guessed trap layouts and reports a relative risk with error bars. | Resolves false certainty: hidden things are never stated as facts. | Share of claims about hidden things that are worded as probabilities (target: 100%). | 
+| 4–5 · Rules change and sources disagree | A versioned Rules Pack: every rule has a source link, a date and a status (confirmed / contested / unknown). Contested rules are never used to block or allow something silently. | Fixes stale and hallucinated rules. | Number of advice lines that rest on an out-of-date or uncited rule (target: 0). | 
+| 6 · Forgets your account | Reads troop, spell, hero, pet and equipment levels from the official API before any advice. | Fixes generic advice. | Share of advice lines whose levels match the API snapshot (target: 100%). | 
+| 7 · Hero down before war | The solver treats "hero needed on war days" as a hard rule, using the war calendar from the API. | Resolves the costliest timing mistake. | War-day conflicts in 50 test schedules: Proofstrike vs chatbot baseline. | 
+| 8 · Idle builders and lab | (Stretch) The solver fills free builder and Laboratory slots, respecting resources and storage caps. Every input timer is shown with its source and confidence, and the player confirms them before the plan is final. | Improves progress speed, only as far as the inputs are right. A perfect schedule built on a wrong timer is still wrong. | Idle builder-hours over a simulated 14 days vs a simple "cheapest first" rule. | 
+| 9 · Agents talk each other into mistakes | Agents can only disagree with evidence (a simulation trace or a fact). The vote of the majority counts for nothing. | Fixes sycophantic debate. | How often a correct claim is flipped to a wrong one during review (logged per run). | 
+| 10 · Too slow, or illegal automation | All thinking happens before the raid. The optional callout script (stretch) is precomputed and timed from the player's tap, and doesn't adapt to what happens in the raid. Zero game input. | Resolves the Terms-of-Service risk; avoids latency by not claiming live intelligence. | Callout delay (target under 0.3 s, since no AI call runs live); zero input events sent to the game. | 
+| 11 · No proof | Every card shows each claim beside the exact fact values it relies on, plus a receipt with a hash. | Improves trust and learning. (The hash only proves the record wasn't changed afterwards; it doesn't prove the facts were right.) | Receipts that re-verify from the stored ledger (target: 100%). | 
+| 12 · Clan chaos | One shared, checked war board. | Improves coordination. | Shown in demo; not measured at the hackathon. | 
+Next: Who it serves, and where it stops →
+Section 1 · Problem statement
+
+## Who it serves, and where it stops
+Users, what they get, and what we will not promise
+
+### Who uses it
+
+- The everyday player who loses stars in war because of a pathing mistake and wastes builder time.
+
+- The clan war leader who has to plan 15–50 attacks a week and can't check every member's army.
+
+- New and returning players who don't know what changed in the last update.
+
+### Why it matters beyond one game
+
+The engine underneath (claims tied to facts, critics that argue only with simulations, a solver for long plans, a code gate at the end) is a general recipe for any team of AI agents that must act fast and plan long without making things up. Clash of Clans is a perfect proving ground because the rules are public, the stakes are visible (stars), and the official API gives real data. We keep the pitch on the game and mention the general recipe in one sentence.
+
+### Honest status
+
+#### Exists today
+- Official Clash of Clans API with player, war and CWL data (via the MIT-licensed coc.py library).
+- Small public detection datasets of base buildings (125–301 images, CC BY 4.0, 2022).
+- Free constraint solver (Google OR-Tools).
+- Free-tier language models (Groq, Gemini, OpenRouter and others).
+
+#### We build at the hackathon
+- Detector retrained on current Town Hall levels (the public sets are Town Hall 13 era).
+- Pathing Sandbox (our own coarse simulator).
+- Rules Pack v1 with sources.
+- Claim checker and receipts.
+- Evaluation set and chatbot baseline.
+
+#### Not yet known
+- How close a coarse simulator gets to real raid outcomes; we will measure and show it.
+- Whether Supercell would ever allow live screen reading; so we do not use it.
+- The exact rule on heroes fighting while upgrading in 2026 (sources disagree; marked contested).
+Next: Real, dated incidents that keep recurring →
+Section 2 · Reasoning
+
+## Real, dated incidents that keep recurring
+Why this is a live problem in 2024–2026, not a made-up one
+
+Every row below was read at its source on 4 Dec 2026. Anything we could not confirm is marked unverified.
+
+| Date | What happened | Source | Why it matters for Proofstrike | 
+| 30 Apr 2024 | Supercell announced regular ban waves: "permanently banning all accounts identified as bots. Players utilizing third-party software will also be permanently banned." | Supercell, Clash of Clans blog | Any helper that plays or taps for you gets the player banned. Proofstrike must be read-only. | 
+| 26 Jun 2024 | Another announced ban wave "targeting bot accounts", with the same permanent-ban wording. | Supercell, Clash of Clans blog | It keeps happening: enforcement is ongoing, not a one-off. | 
+| 6 Nov 2024 | Supercell Terms of Service (effective date) ban "cheats, exploits, automation software, emulators, bots, hacks, mods or any unauthorized third-party software designed to modify or interfere with the Service", and getting information from the game "using any method not expressly permitted". | Supercell Terms of Service §1.1 | Rules out memory reading and screen-automation. We use only the official API and screenshots the player takes. | 
+| 25 Nov 2024 | Town Hall 17 update: altars removed, Hero Hall added; "Maximum Hero upgrade levels now depend on the level of the Hero Hall." | Supercell blog | A big rule change. Any AI trained before it gives wrong hero advice. Rules must be versioned. | 
+| 24 Feb 2026 | A report describes heroes being usable while upgrading after an update and calls it "a bug" that Supercell had not yet acknowledged. | SportsDunia | Players can't tell bug from feature; an AI repeating this would mislead. | 
+| Mar 2026 | A report quotes an official post saying heroes and pets "will soon be usable while under upgrade" in Friendly Challenges and Friendly Wars only, not in Clan Wars or CWL. unverified (we could not see the original post). | TalkEsport | Same fact, a different answer. | 
+| 28 Aug 2026 | A guide says plainly: "No — and there's no workaround for it"; heroes are unavailable the moment an upgrade starts. | Blueprint CoC | Three sources, three answers in one year. This is the exact kind of rule a Rules Pack must mark contested. | 
+| 19–20 Sep 2025 | Microsoft's Gaming Copilot AI assistant entered public beta on Windows. PC Gamer's headline warned it "mostly seems to do the work of a Google search with the potential for hallucinations", and reported Google's AI Overview giving their team "incorrect information" about a boss's weakness. | PC Gamer, 20 Sep 2025; Tom's Hardware | Big companies are shipping AI game helpers, and the press is already worried about wrong answers. Verification is the gap. | 
+| 26 Mar 2026 | An opinion piece argued Microsoft's AI gaming coach had few visible users after a year. It cites no usage data, so treat it as opinion. unverified | UC Strategies | A generic chatbot coach doesn't win players. Specific, checked, account-aware help is what is missing. | 
+| 2022 (still the newest public sets) | The public Clash of Clans building-detection datasets have 125–301 images, 16 classes, and include "th13" as the top Town Hall class (CC BY 4.0). | Hugging Face; Roboflow Universe | Reading a current base reliably is unsolved in public. Our detector work is real, not a copy. | 
+
+### What the pattern says
+
+- Recurring: rules change several times a year; ban waves repeat; AI helpers keep shipping without checks.
+
+- Unmet: nobody combines the player's real account, the real base, the real war calendar and versioned rules, and checks the advice before showing it.
+
+Next: Recent research that calls for exactly this →
+Section 2 · Reasoning
+
+## Recent research that calls for exactly this
+What papers from 2023–2026 found, in plain words
+
+| Paper | What they found (plain words) | The call to action | 
+| Cemri et al., "Why Do Multi-Agent LLM Systems Fail?" (Mar 2025, v3 Oct 2025; NeurIPS 2025 poster) | Studied 1,600+ traces across 7 multi-agent frameworks. Found 14 failure modes in 3 groups: system design, agents misaligned with each other, and task verification. | Multi-agent systems need real verification, not just more agents. | 
+| Wynn et al., "Talk Isn't Always Cheap" (Sep 2025) | "Debate can lead to a decrease in accuracy over time"; models "frequently shift from correct to incorrect answers in response to peer reasoning." | Don't let agents win by persuasion. | 
+| Yao et al., "Peacemaker or Troublemaker" (Sep 2025) | Sycophancy is "a core failure mode" in multi-agent debate and can give lower accuracy than a single agent. | Disagreement must be anchored to something outside the agents. | 
+| Smit et al., "Should we be going MAD?" (ICML 2024) | Multi-agent debate "do[es] not reliably outperform" simpler methods like self-consistency. | Debate alone is not the answer; structure matters. | 
+| Rahmanzadehgervi et al., "Vision language models are blind" (2024, v6 2025) | Four top vision-language models averaged 58.07% on 7 simple visual tasks; the best got 77.84%. Humans: ~100%. | Don't let a VLM decide where buildings are. | 
+| Zhang et al., "VideoGameBench" (May 2025, v3 May 2026) | The best models finished only 0.48% of the benchmark; latency is "a major limitation" in real time. | Keep big models out of the live loop. | 
+| Li et al., STAR benchmark (Mar 2026) | A "strategy-execution gap": reasoning-heavy models plan well in turn-based play but lose in real time because they are slow. | Plan before, execute with fast pre-computed callouts. | 
+| Świechowski et al., "Lessons Learned from General Game Playing" (Feb 2026) | LLMs simulate game steps fairly well, but accuracy drops as steps grow; typical errors are hallucinated rules. | Game rules must come from a checked source, not the model. | 
+| Shen et al., SC2Arena & StarEvolve (Aug 2025) | A planner–executor–verifier setup for StarCraft II; removing the verifier cut win rate by about 18%. | A verifier is worth real wins in strategy games. | 
+| Kim et al., RTSGameBench (Jun 2026) | Top VLMs struggle in an RTS game where humans succeed, especially when coordinating allies. | Strategy games are still an open problem for AI. | 
+| Park et al., Orak (ICLR 2026) | A benchmark of 12 video games with a plug-in tool interface (MCP) for LLM agents. | Games are now a serious test bed for agents. | 
+| Dhuliawala et al., Chain-of-Verification (2023; ACL Findings 2024) | Draft → ask check questions → answer them separately → final answer. Reduces hallucination. | Checking claims one by one works; we make the checks hard facts instead of more LLM text. | 
+Next: What Proofstrike adds beyond the research →
+Section 2 · Reasoning
+
+## What Proofstrike adds beyond the research
+One new step past each paper
+
+| Builds on | They showed | Proofstrike adds | 
+| Chain-of-Verification | An LLM can check its own claims with questions it answers itself. | Checks answered by non-LLM sources: the official API, the detector, the simulator, the Rules Pack. A model can't "verify" by agreeing with itself. | 
+| Multi-agent debate (Smit, Wynn, Yao) | Debate fails through conformity and sycophancy. | Evidence-only disagreement: the Critic can only object with a simulation trace; the Chief Reviewer ignores how many agents agree and checks the facts. | 
+| MAST failure study | Verification is one of three big failure groups. | A typed claim schema with a code gate between every agent hand-off, so broken or untyped messages stop at the boundary (the exact cascading failure the Inception-Swarm team reported, part2 row_id 156845). | 
+| VLMs are blind / RTSGameBench | Vision models misread dense scenes. | Grounded vision: a trained detector + grid snapping + one-tap human confirmation for low-confidence items. The VLM only gives a second opinion that must agree with the detector. | 
+| VideoGameBench / STAR | Big models are too slow for live play. | Pre-computed live callouts: all thinking happens before the raid; the live part is a timer and a voice, triggered by the player's tap. | 
+| General Game Playing (2026) | Models hallucinate rules. | A versioned Rules Pack with source, date and status (confirmed / contested / unknown); contested rules are shown, never silently used. | 
+| StarEvolve | A verifier helps in StarCraft II. | A verifier for both the 3-minute raid (simulation) and the 3-week plan (constraint solver), plus hidden-information honesty (traps as probabilities). | 
+
+In one sentence for the judges: research shows agent teams fail by persuading each other and by trusting their own eyes; Proofstrike makes every agent prove its claim with something that isn't an agent.
+Next: What your datasets say about this idea →
+Section 2 · Reasoning
+
+## What your datasets say about this idea
+Grounded in all 262,429 records you uploaded
+
+10Clash / Supercell rows in 262k; 1 won a prize, and it was a game, not a helper
+
+23.4%win rate of multi-agent projects (350 rows) vs 21.3% average
+
+29.0%win rate of game-vision projects (162 rows)
+
+19.1%win rate of game-coach chatbots (131 rows), below average
+
+| Project (file + row) | Result | What we learn (their thinking, not their idea) | 
+| VCT Manager Assistant, merged part2 row_id 146327 | 3rd place, VCT esports hackathon 2024 | Answers came from SQL tool calls over real match data, not model memory. Their hardest part: "consistent agent responses". → We type and check every claim. | 
+| Inception-Swarm, part2 row_id 156845 | Grand Prize, Duke AI Hackathon 2024 | They reported inconsistent output types causing "cascading failures" between agents. → Schema gate between agents. | 
+| AI Vision Pacman Agent, part2 row_id 131331 | 2nd, Mistral API track 2024 | A VLM played from pixels with no checks. Impressive demo, no proof. → We keep the wow of vision but add proof. | 
+| Pawn Up, part2 row_id 154887 | Sponsor prize, Cal Hacks 11.0 | Coach pulls the player's real games (Lichess) before advising. → Account-first advice. | 
+| Counter Decker, part1 row_id 68406 | No prize, HackTCNJ 2022 | Used the Clash Royale API + ML, but gave an answer with no explanation. → Receipts. | 
+| IncidentCopilot-AutoGen, v5 All_Winning_Projects r25 | 1st, Microsoft AI Agents Hackathon | Multi-agent team that ends in a verified action, not chat. | 
+| AutoCrisis-Agent, v5 r160 | 1st, K! Hacks 4.0 (Anna University) | A local Tamil Nadu winner using a multi-agent orchestrator for time-critical decisions. | 
+
+### Model score
+
+| Model | Proofstrike | Plain "Clash tips chatbot" | Meaning | 
+| v5 (489 curated winners, 1st vs runner-up) | 0.72 | 0.64 | Weak signal | 
+| Master A (241k Devpost, any prize; 0.5 = average) | 0.65 | 0.31 | Proofstrike reads like prize-winning projects; the chatbot reads like a typical non-winner | 
+| Master B (1st vs 2nd/3rd; 0.5 = average) | 0.49 | 0.39 | Average once on the podium; the demo and proof will decide | 
+
+The models are weak (AUC 0.61–0.65). Use the score as one hint, never as a verdict.
+Next: The whole flow, start to end →
+Section 3 · Technical approach
+
+## The whole flow, start to end
+One connected journey; every decision below sits at one step of it
+
+Read this page first. It is the spine. Each step names the decision (D1, D2 …) you make at that step; the next pages give the options for each decision.
+
+- ① Who is the player?Player tag + in-game API token → we confirm ownership and pull levels. D1
+- ② What does their village look like?Builders, Laboratory, timers, resources. D2
+- ③ What base are we attacking?Screenshot or scouting recording of the enemy base. D3
+- ④ Find every buildingDetector boxes each defense. D4, trained with data and labels from D5
+- ⑤ Put it on the gridPixels → the 44×44 tile map, with ranges. D6
+- ⑥ Load the rulesRanges, targets, hero rules, with source + date. D7
+- ⑦ Fact LedgerAll of ①–⑥ become numbered facts, each with source, time and hash. D13
+- ⑧ Agents proposeTactician and Economy agents write typed claims that cite facts. D8, D9
+- ⑨ Claim gateCode strikes any claim with no fact, a wrong fact or a contested rule. D10
+- ⑩ Critic testsPathing Sandbox runs the attack over many guessed trap layouts. D11
+- ⑪ Solver plansConstraint solver builds the upgrade schedule around war days. D12
+- ⑫ Chief ReviewerCode gate + receipt; LLM only writes the friendly wording. D10, D13
+- ⑬ Show itBlueprint, heatmap, schedule, struck claims in grey. D14
+- ⑭ Live calloutsPlayer taps Go; pre-checked voice callouts play. No AI runs live. D15
+- ⑮ Learn and proveReplays and outcomes feed back; eval vs a chatbot baseline. D16
+
+### In plain words
+
+- We first find out who the player is and what they own, from Supercell's official data, so nothing is guessed.
+
+- We read the enemy base from a picture with a model trained only to find buildings. It does not "chat"; it draws boxes.
+
+- Boxes are turned into a map where every defense has a tile and a range circle.
+
+- Everything we know goes into one Fact Ledger: one row per fact, with where it came from and when.
+
+- Only then do the AI agents speak, and every sentence must point at facts.
+
+- Plain code strikes anything unsupported. The Critic tests the attack in a small simulator. The solver builds the upgrade plan.
+
+- The Chief Reviewer shows only what survived, with a receipt. During the raid, a timer and a voice do the talking.
+
+Tiers: steps ①, ③–⑩ (limited), ⑫, ⑬ and ⑮ are the MVP core. Steps ② and ⑪ (economy), the full Monte Carlo inside ⑩, and ⑭ (callouts) are stretch. Player levels in the MVP come from the API, or are typed in if the key fails.
+
+Only the purple steps use AI models. The red steps are plain code that can say "no". That ratio is the whole point.
+Next: D1–D2 · Getting the player's real account →
+Section 3 · Technical approach
+
+## D1–D2 · Getting the player's real account
+Steps ① and ②: know the player before advising them
+
+### D1 · How do we learn the player's levels and war calendar?
+The chatbot problem "forgets your troop levels" is fixed here. We need troops, spells, heroes, pets, hero equipment, Town Hall level, the current war and the CWL group.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Official Clash of Clans API via coc.py | Supercell's own data service. You make a free key at developer.clashofclans.com; the Python library coc.py (MIT licence, v4.0.0 Dec 2025) wraps it. Calls: get_player, get_current_war, get_league_group, verify_player_token. | free (keys are tied to your IP address) | Official and allowed; exact levels; war + CWL data; ownership check with the in-game token. | No building levels and no upgrade timers. Keys are IP-bound, so hackathon Wi-Fi changes can break them. Private war logs return nothing. | Always, as the base layer. | Easy (copy examples) | 
+| Another wrapper (cocapi, Go/Rust/Java libraries) | Same official API, different language. | free | Use if your backend is not Python. | Fewer examples than coc.py. | Your team writes Node/Go. | Easy | 
+| Player types it in | A form: hero levels, troop levels. | free | Works with no internet or key. | Slow and error-prone; defeats "real data". | Fallback only. | Very easy | 
+| Third-party profile sites | Pages that show player stats. | free, unverified | Nice UI. | Scraping them may break their terms; they read the same API anyway. | Never; go to the source. | Medium | 
+| Ask for the game login | Log in as the player. | — | None. | Breaks Supercell's Terms (sharing account login is banned). Unsafe. | Never. | — | 
+RECOMMENDED PICKOfficial API through coc.py. It is the only source that is both exact and allowed. Solve the IP problem by using coc.py's email login, which renews the key when your IP changes, or by running the backend on one fixed machine and keeping a cached snapshot for the demo. All other options above stay valid; swap if your team already knows one.
+
+### D2 · How do we learn builders, Laboratory and timers?
+The official API does not give building levels or upgrade timers, yet the Economy agent needs them. This is a real gap.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Screenshot OCR of builder / Lab menus | Player screenshots the builder list; text reading (OCR) pulls names and times. | free (PaddleOCR Apache-2.0, EasyOCR Apache-2.0, Tesseract Apache-2.0) | Uses only what the player can see; no extra access. | Fonts, languages, cut-off text; needs a confirm step. | You want a "magic" demo. | Medium | 
+| In-game village data export (JSON) | Some trackers ask players to copy a block of village data from the game's settings and paste it. unverified Check in the game's settings on the day. | free | Exact building levels and timers if available. | Must confirm it exists and what it contains; format may change. | It exists on the version you play. | Easy if available | 
+| Manual quick form | Builders busy until…, Lab busy until… | free | Always works. | Typing on a phone is tedious. | Fallback. | Very easy | 
+| Import from an upgrade tracker app | Use another app's export. | varies unverified | Some players already track. | Depends on another company's format and terms. | Later, not at the hackathon. | Medium | 
+RECOMMENDED PICKOCR + one-tap confirm, with the in-game export as a bonus if it exists. The player sees what was read and fixes any wrong timer with one tap; every confirmed timer becomes a fact with source "player-confirmed". All other options above stay valid; swap if your team already knows one.Next: D3–D5 · Reading the enemy base →
+Section 3 · Technical approach
+
+## D3–D5 · Reading the enemy base
+Steps ③ and ④: from a picture to a list of buildings, without guessing
+
+### D3 · How does the enemy base get into the app?
+It must be something the player does by hand and is allowed to do.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Screenshot upload | The player zooms out while scouting and takes a screenshot (or two halves). | free | Simplest and clearly allowed. | Edges can be cut; zoom varies. | Always (default). | Very easy | 
+| Phone screen recording of scouting | Phone's own recorder; we pick the sharpest frames. | free | Covers the whole base while panning; more views = better detection. | Larger files; frame picking code. | You want higher accuracy. | Medium | 
+| View-only screen mirror to laptop | Mirror the phone screen to the laptop with input disabled (e.g. scrcpy with control turned off). | free (scrcpy Apache-2.0) | Live view without uploading. | The same tools can send taps; judges may worry; Android only. Grey zone, so keep it off by default. | Only for war prep, never during a raid. | Medium | 
+| Clanmate replay of the same base | In a war, someone may already have attacked this base; their replay shows traps that fired. | free | Turns hidden traps into known facts. | Only exists after the first attack. | Clan wars (great for the demo). | Easy (player marks traps) | 
+RECOMMENDED PICKScreenshot upload, plus clanmate-replay trap marking. The screenshot is the safest input; replay-revealed traps upgrade the Critic from guessing to knowing. All other options above stay valid; swap if your team already knows one.
+
+### D4 · What finds the buildings in the picture?
+This is where chatbots hallucinate. We need boxes + class + confidence, fast, on a laptop.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Fine-tuned YOLO (Ultralytics YOLO11 / YOLOv8) | A small, fast object detector you retrain on labelled base screenshots. | free (AGPL-3.0: fine for an open-source hackathon project; a closed product would need a paid licence) | Fast (milliseconds on CPU/GPU), huge tutorial base, easy export. | AGPL licence; needs labelled data. | Default. | Easy–medium | 
+| RT-DETR (official repo) | A transformer-based detector. | free (Apache-2.0 in the official repo) | Permissive licence; strong on crowded scenes. | Heavier to train; fewer beginner guides. | You worry about AGPL. | Medium–hard | 
+| Roboflow hosted train + API | Upload images, label, train and call a hosted model. | free tier (public projects; limits change, check on the day) | No GPU needed; labeling tool included. | Data is public on the free plan; internet needed. | Your team has no GPU. | Easy | 
+| Zero-shot detectors (Grounding DINO, Florence-2) | Find "inferno tower" from text without training. | free (Apache-2.0 / MIT) | No labels needed to start; good for pre-labelling. | Game art is unusual; accuracy too low alone. | Bootstrapping labels. | Medium | 
+| Vision-language model only (Gemini, GPT, Claude) | Ask a chat model to list buildings and positions. | free tier / paid | Zero training. | 58% on simple visual tasks (VLMs are blind, 2024); positions unreliable. Exactly what we're avoiding. | Second opinion only. | Easy | 
+| Template matching (OpenCV) | Slide small building pictures over the screenshot. | free | No ML. | Breaks with skins, sceneries, levels, zoom. | Never alone. | Easy | 
+RECOMMENDED PICKFine-tuned YOLO, with Grounding DINO for pre-labelling and a VLM as a cross-check. YOLO gives boxes with confidence in milliseconds. When the VLM and YOLO disagree on a building, the item goes to the player for a one-tap confirm instead of being trusted. All other options above stay valid; swap if your team already knows one.
+
+### D5 · Where do the training images and labels come from?
+Public sets are from 2022 and stop at Town Hall 13; current bases look different.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Public datasets | Hugging Face keremberke/clash-of-clans-object-detection (125 images, 16 classes) and Roboflow find-this-base (125 → 301 with augmentation). | free (CC BY 4.0, credit required) | Head start; legal to use with credit. | Old Town Hall levels; few images. | Starting point. | Easy | 
+| Team screenshots of real war bases | Each member screenshots bases while scouting. | free | Current levels, sceneries and skins. | Must label; screenshots may show player names (blur them). | Needed for TH14+. | Medium | 
+| Labelling tool: Label Studio / CVAT / Roboflow Annotate | Draw boxes on images. | free (Label Studio Apache-2.0, CVAT MIT) | Team can label in parallel. | Setup time. | Any team. | Easy | 
+| Synthetic bases from fan kit art | Paste building art onto backgrounds. | free, but check Fan Content Policy | Unlimited images. | Fan Content Policy forbids modifying Supercell assets without permission; risky. | Avoid. | Medium | 
+RECOMMENDED PICKPublic sets + your own screenshots, labelled in Label Studio, pre-labelled by Grounding DINO. Credit the CC BY 4.0 sets in References. Keep 20% of your own screenshots locked away as the test set so the accuracy you report is honest. All other options above stay valid; swap if your team already knows one.
+
+### Detector plan: labelling, thresholds and the human-correction step
+
+| Part | Plan | Why | 
+| MVP classes | About 12 classes that change attack plans: Town Hall, Air Defense, Inferno Tower, Scattershot, X-Bow, Eagle Artillery, Clan Castle, Wizard Tower, Air Sweeper, Bomb Tower, Mortar, Cannon/Archer Tower grouped as "point defense". Everything else is "other building". | Fewer classes = more images per class = more reliable boxes. | 
+| How many images | Target about 300 own screenshots across at least 3 Town Hall levels and at least 4 sceneries, plus the 125–301 public CC BY images. These are targets, not promises; report what you actually reach. | Public sets are old and small (W1). | 
+| Independent test split | Split by base, not by image: the same base never appears in both training and test. The test set is frozen before training starts and labelled by two people separately; report how much they agree. | Stops the detector from being graded on bases it has memorised. | 
+| Confidence thresholds | At 0.75 or higher: accepted as a fact. From 0.40 to 0.75: shown with a yellow outline and must be confirmed. Below 0.40: not placed, but counted ("3 possible buildings not shown"). Tune the two lines on a validation split, never on the test set. | Uncertain boxes never silently become facts. | 
+| Count check | Compare detected counts with the maximum allowed per Town Hall level in the Rules Pack (e.g. too few Air Defenses means something was missed). | Catches misses even when every box looks confident. | 
+| Human correction | One tap to confirm, change the class, drag a box, or add a missing building. Each correction becomes a fact with source "player-corrected" and is saved for the next training round. | The player is the final check on the base map; their fixes improve the model. | 
+| What we report | Per-class precision and recall on the frozen test set, the worst scenery, and how many items needed correction per screenshot. | Honest numbers, including the weak spots. | 
+Next: D6–D7 · Building the map and loading the rules →
+Section 3 · Technical approach
+
+## D6–D7 · Building the map and loading the rules
+Steps ⑤ and ⑥: pixels to tiles, and rules with receipts
+
+### D6 · How do pixels become the 44×44 tile map?
+Range circles, funnels and pathing only make sense on the game grid, not in pixels. The base is drawn at an angle (isometric).
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Auto-fit from building footprints | Every building has a known size in tiles (e.g. 3×3). Fit the grid that best matches all detected boxes (a robust fitting method called RANSAC ignores a few bad boxes). | free (NumPy/OpenCV) | No taps needed; self-checking (bad fit = low score). | Needs enough detections. | Default. | Medium | 
+| Two-tap corners | Player taps two corners of the base edge. | free | Always works. | One more step for the player. | Fallback when auto-fit score is low. | Easy | 
+| Keypoint model for grid corners | Train a model to find grid lines. | free | Fully automatic. | More training work. | After the hackathon. | Hard | 
+| No grid, pixel distances only | Use box centres in pixels. | free | Simple. | Ranges and paths become wrong when zoom changes. | Never. | Easy | 
+RECOMMENDED PICKAuto-fit with a two-tap fallback. The fit score itself becomes a fact; if it's low, the Scout says so and asks for two taps. All other options above stay valid; swap if your team already knows one.
+
+### D7 · Where do game rules (ranges, targets, hero rules) come from?
+Rules are what LLMs hallucinate most (General Game Playing paper, 2026). Every rule needs a source, a date and a status.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Curated Rules Pack (YAML file) | A file you write: one entry per rule, with value, source URL, date read, and status confirmed / contested / unknown. | free | You control it; contested rules are explicit; easy for judges to read. | Manual work; must be updated after patches. | Default. | Easy | 
+| Game data inside coc.py | The library can load game metadata for troops, spells, heroes and equipment (get_troop, get_hero, get_equipment). | free | Comes with the official-API stack. | Mostly unit stats, not behaviours like "Giants target defenses". | Unit stats. | Easy | 
+| Community data repos on GitHub | E.g. projects that publish Clash of Clans data files. | free, licence unverified | Lots of numbers. | Licence and freshness unclear; check before use. | Cross-checking numbers. | Easy | 
+| Fan wiki pages | Community wiki entries. | free; usually CC BY-SA unverified | Behaviour descriptions, history. | Can be wrong or outdated; must cite. | Source for behaviour rules. | Easy | 
+| Official patch notes | Supercell blog posts. | free | The highest authority on changes. | Not structured; must be read by hand. | Setting the "valid from" date of a rule. | Easy | 
+| LLM memory | Ask the model. | — | — | Out of date and invented. Never a source. | Never. | — | 
+RECOMMENDED PICKCurated Rules Pack, filled from coc.py game data + patch notes + wiki, each line cited. The hero-upgrade rule ships as contested with all three sources linked. The solver then uses the safe assumption ("upgrading heroes can't fight in wars") and tells the player why. All other options above stay valid; swap if your team already knows one.Next: D8–D10 · The agent team, its brains and the claim gate →
+Section 3 · Technical approach
+
+## D8–D10 · The agent team, its brains and the claim gate
+Steps ⑧, ⑨ and ⑫: who speaks, which model, and how lies are stopped
+
+### D8 · How do the agents pass work to each other?
+Research shows multi-agent failures often come from broken hand-offs (MAST, 2025). Pick the setup where you can see every message.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Plain Python state machine + Pydantic messages | Your own small loop: Scout → Tactician → gate → Critic → gate → Reviewer. Every message is a typed object. | free (Pydantic MIT) | Nothing hidden; easiest to debug and to explain; no framework surprises. | You write the loop yourself (about 150 lines). | You want full control (default). | Easy–medium | 
+| LangGraph | A library where you draw agents as a graph with shared state. | free (MIT; paid cloud optional) | Visual graph; retries and checkpoints built in. | Learning curve; abstractions hide prompts. | A teammate already knows it. | Medium | 
+| CrewAI | Role-based "crew" of agents. | free (MIT; paid platform optional) | Fast to set up roles. | Encourages free-form chatting between agents, which we want to avoid. | Quick prototypes. | Easy | 
+| AutoGen / AG2 | Conversation-style multi-agent framework. | free (open source) | Good for agent conversations. | Same: built around debate-style chat. | Research demos. | Medium | 
+| OpenAI Agents SDK / Pydantic AI | Light agent kits with tool calls and typed outputs. | free (MIT); model calls paid/free tier | Typed outputs; small. | Ties you a little to one style. | You like typed tool calls. | Medium | 
+RECOMMENDED PICKPlain Python state machine with Pydantic messages (LangGraph as runner-up). Our agents should not chat freely; they hand over typed claims to gates. A tiny explicit loop shows that best, and you can explain every line to a judge. All other options above stay valid; swap if your team already knows one.
+
+### D9 · Which language models act as the agents' brains?
+Agents only write claims and wording; facts come from tools. So we need fast, cheap, reliable JSON output, not the biggest model.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Groq (Llama 3.3 70B and others) | Very fast hosted open models. | free tier (about 30 requests/min, 1,000/day per the OpenRouter comparison, Apr 2026 data) | Speed; good JSON. | Daily cap; model list changes. | Tactician/Economy agents (default). | Easy | 
+| Google Gemini (AI Studio) | Google's models with vision. | free tier (5–15/min, 20–1,500/day depending on model) | Strong vision for the cross-check. | Tighter caps on the best models. | VLM second opinion. | Easy | 
+| Cerebras | Fast hosted open models. | free tier (~30/min, ~1M tokens/day) | High daily token budget. | Fewer models. | Backup brain. | Easy | 
+| OpenRouter free models | One key, many free models. | free tier (20/min, 50/day; 1,000/day after a $10 top-up) | Easy switching. | Low daily cap. | Fallback. | Easy | 
+| GitHub Models | Free trial access to several models. | free tier (~15/min, 150–1,000/day) | Good for testing. | Trial limits. | Dev and testing. | Easy | 
+| Local with Ollama (Qwen, Llama small models) | Run a model on your laptop. | free (MIT) | No internet, no caps; great for the demo safety net. | Slower; needs RAM/GPU. | Offline fallback. | Medium | 
+| Paid frontier models (Claude, GPT, Gemini Pro) | Top-quality hosted models. | paid (per token) | Best wording and reasoning. | Costs money; not needed for typed claims. | Final polish only, if a sponsor gives credits. | Easy | 
+RECOMMENDED PICKGroq for agents, Gemini for the vision cross-check, Ollama as the offline safety net. Limits above come from one comparison page and change often; check each provider's page on the day and cache every answer so a demo never hits a cap. All other options above stay valid; swap if your team already knows one.
+
+### D10 · How are claims checked before anyone sees them?
+The heart of Proofstrike. A claim gate sits after every agent and once more at the end (Chief Reviewer).
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Typed claims + rule validator (plain code) | Every claim is JSON: what, about which building/unit, which fact IDs. Code checks the facts exist, match, and are not contested or stale. | free | Deterministic: same input, same verdict; impossible to sweet-talk. | You must design the claim types. | Default. | Medium | 
+| Chain-of-Verification (LLM asks itself questions) | The model writes check questions and answers them. | free tier/paid | Catches some wording errors. | Still the model checking itself. | Extra layer for wording. | Easy | 
+| Natural-language inference model | A small model judges if a sentence follows from a fact. | free (open models) | Catches loose wording. | Adds a model that can be wrong. | Checking free-text explanations. | Medium | 
+| LLM-as-judge | Another LLM grades the answer. | free tier/paid | Easy. | Same blind spots; sycophancy risk. | Never as the final gate. | Easy | 
+| Majority vote of agents | Accept what most agents say. | free | Simple. | Exactly the conformity failure the papers warn about. | Never. | Easy | 
+RECOMMENDED PICKTyped claims + plain-code validator, extended into a claim-to-evidence check (next page). Citing a fact is not enough: page 3.6 shows how the conclusion itself is re-computed from the fact values. Struck claims are shown greyed-out with the reason, which is your most powerful demo visual. All other options above stay valid; swap if your team already knows one.Next: Checking the conclusion, not just the citation →
+Section 3 · Technical approach
+
+## Checking the conclusion, not just the citation
+The judge's critical question: a claim can cite a real fact and still be wrong
+
+The flaw: "Inferno Tower detected at tile 20,20" (a real fact) does not prove "attacking from the north is safe". A gate that only checks that the fact ID exists would let that claim through. So Proofstrike checks the relationship between the evidence and the conclusion, in four layers.
+
+### Layer 1 · Agents may only speak in claim templates
+
+Agents can't write free sentences that drive a decision. Every decision-making claim must use one of a small, closed set of templates. Each template comes with a check function written in plain code, which recomputes the conclusion from the fact values and accepts the claim only if it gets the same answer.
+
+| Claim template | Example claim | How code re-computes it from the facts | Rejected when | 
+| count(building, area) | "3 Air Defenses in the bottom compartment" | Counts accepted building facts of that class whose tiles fall inside the area. | The count differs. | 
+| level(unit) = n | "Your Queen is level 90" | Compares with the API fact (or typed-in fact, tagged as such). | Values differ or the fact is stale. | 
+| entry_exposure(side, k) | "Entry from the north is exposed to at most 1 defense for the first 6 tiles" | Walks the entry tiles and counts which known defense range circles cover them. | More defenses cover the entry than claimed. | 
+| path_crosses(unit, defense) | "The Queen's path passes the Inferno at 20,20" | Runs the limited pathing check and tests whether the path enters that range circle. | The path doesn't cross, or crosses others not mentioned. | 
+| rule_allows(action) | "Upgrading the Queen tonight is allowed before CWL" | Looks up the rule's status; a contested rule can't support "allowed". | Rule contested, unknown or stale. | 
+| hidden_risk(area) | "Traps likely near the core" | Must be worded as a probability and cite the trap-guess fact. | Worded as a certainty. | 
+| opinion(text) | "This funnel looks clean" | Not checkable, so it is never used for a decision. | Shown grey, labelled "opinion, not verified". | 
+
+Notice that "attack from the north is safe" is not a template. The nearest checkable claim is entry_exposure(north, 6), which code can recompute. The vague word "safe" never reaches the player.
+
+### Layer 2 · A second, independent verifier
+
+- A different model (from a different provider than the agent that wrote the claim) gets only the claim and the cited fact values, with no agent reasoning. It must answer supported, not supported or can't tell.
+
+- A claim is accepted only if the plain-code check and the second verifier both agree. If they disagree, the claim is held and shown to the player as "disputed".
+
+- This catches wording that is technically within a template but misleading. It is a second opinion, not a source of truth.
+
+### Layer 3 · Fact values shown beside every claim
+
+Every claim card shows the exact values it relies on, not just IDs. For example: "Inferno · tile 20,20 · range 9 tiles (Rules Pack R-012) · confidence 0.91 · player-confirmed". A judge or player can check the reasoning by eye.
+
+### Layer 4 · The Chief Reviewer's final pass
+
+It re-runs every check on the final plan as a whole, because two claims can each be true while the plan built from them is not (for example, two "exposed to 1 defense" entries that are exposed to the same Inferno at the same moment).
+
+### What this still cannot guarantee (say it before the judges do)
+
+- It can only check what the templates express. Anything outside them is shown as opinion and never decides.
+
+- If a fact is wrong (a missed building, an old rule), a correct check on a wrong fact still gives a wrong answer. That is why the detector has thresholds and human correction.
+
+- Hidden traps and Clan Castle troops can't be checked; they stay probabilities.
+
+- The second verifier is still a language model and can be wrong; it only adds a second, independent vote to the code check.
+
+- "Checked" means consistent with our facts, not "will win the raid".
+
+Next: D11–D12 · Testing the attack and planning upgrades →
+Section 3 · Technical approach
+
+## D11–D12 · Testing the attack and planning upgrades
+Steps ⑩ and ⑪: the Critic's simulator and the Economy agent's solver
+
+### D11 · How does the Critic test an attack plan?
+The Critic may only object with evidence. That evidence is a simulation run on the tile map, repeated over many guesses of where hidden traps are.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Coarse grid simulator (our own, Python) | On the 44×44 map: each troop walks to its preferred target using shortest-path search (A*), defenses shoot whatever is in range, walls slow paths. Damage numbers are rough. | free | Explainable; fast (hundreds of runs per second with NumPy); we own it. | Not the real game engine; numbers are approximate. | Default. | Medium–hard | 
+| + Monte Carlo over trap guesses | Run the simulator 200–500 times, each with traps placed at a different likely spot. | free | Turns "traps are hidden" into a percentage and a risk heatmap. | Needs a sensible guess model for traps. | Always, on top of the simulator. | Medium | 
+| Rule checks only (no simulation) | If-then rules like "Queen path passes Inferno range for > 6 tiles = risky". | free | Very quick to build. | Can't show a failing run; weaker evidence. | If time runs short. | Easy | 
+| Ask an LLM to predict the path | Describe the base and ask where troops go. | free tier | None. | Hallucinated pathing is the problem we're solving. | Never. | Easy | 
+| Rebuild the game in a game engine | A full Unity/Godot copy. | free | Pretty. | Huge work; using game art is a Fan Content Policy risk. | Never. | Very hard | 
+RECOMMENDED PICKMVP: rule checks + a limited pathing check (one hero path vs defense ranges). Stretch: the approximate grid simulator + Monte Carlo. Call it an approximate simulator everywhere. It gets a calibration report with error bars (page 3.7, below) and is only allowed to rank plans when the error bars allow it. It never predicts stars. All other options above stay valid; swap if your team already knows one.
+
+### D11b · How do we guess where hidden traps are?
+Traps are invisible while scouting, so the Monte Carlo needs a sensible "probably here" map.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Design-pattern prior | Traps are likelier in gaps between compartments, next to key defenses, and on likely funnel paths. | free | Works on any base. | A guess; must be labelled as one. | Default. | Easy–medium | 
+| Revealed by a clanmate's replay | Traps that fired in an earlier attack on the same war base are now known. | free | Turns guesses into facts. | Only after someone has attacked. | Clan wars. | Easy | 
+| Learned from labelled replays | Collect many replays where traps fired and learn where they tend to be. | free | Better guesses. | Needs many replays. | After the hackathon. | Hard | 
+| Uniform guess | Any empty tile equally likely. | free | Simplest. | Unrealistic. | Baseline only. | Very easy | 
+RECOMMENDED PICKDesign-pattern prior, upgraded by replay-revealed traps. Every trap position in the output is tagged "guessed" or "revealed by replay (attack #3)". All other options above stay valid; swap if your team already knows one.
+
+### The approximate simulator: calibration plan and error bars
+
+Clash of Clans has complicated troop targeting, pathing and combat. A simulator that gives convincing numbers is not automatically an accurate one, so it is labelled approximate simulator on every screen and is held to this plan.
+
+| Step | What we do | What we publish | 
+| 1 · Collect | Record real attacks from your own clan (attacker's army, base screenshot, replay). Aim for at least 20; more is better. A tiny set gives wide error bars, and we say so. | The number of replays actually used. | 
+| 2 · Measure order | Compare the order in which buildings fall in the simulation vs the replay (a rank correlation, Kendall's tau). | Average rank agreement with a bootstrap 90% interval. | 
+| 3 · Measure amount | Compare predicted vs real destruction % at 30 s, 60 s and the end. | Mean absolute error with a 90% interval. | 
+| 4 · Measure what matters | For pairs of plans, does the simulator pick the plan that did better in reality? | Pairwise ranking accuracy with an interval. | 
+| 5 · Set a rule for use | The Critic may only say "plan B is riskier than plan A" when the difference is larger than the error bar. Otherwise it says "too close to call". | The rule itself, on the page. | 
+
+### Limits we state openly
+
+- It does not copy the game's troop AI, damage formulas, retargeting or spell physics; it approximates them.
+
+- Its numbers are relative, for comparing plans, never a star or % prediction for the player.
+
+- Calibration on a few dozen replays from one clan does not prove it works on all bases or Town Hall levels.
+
+- In the MVP only the limited pathing check runs (one hero path vs range circles). The full simulator is stretch tier X1.
+
+### D12 · How is the upgrade schedule built?
+The Economy agent must fill builders and the Laboratory, respect resources and storage caps, and never put a needed hero down on a war day.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Google OR-Tools CP-SAT | A free solver: you list the rules ("one upgrade per builder at a time", "Queen available on CWL days"), and it finds the best schedule that breaks none. | free (Apache-2.0) | Hard guarantees; proves when no valid plan exists; very well documented. | You must write the rules as constraints. | Default. | Medium | 
+| PuLP / MILP | Another free optimisation library. | free (MIT) | Simple syntax. | Weaker at scheduling-style problems. | You already know linear programming. | Medium | 
+| Greedy rules | "Always start the longest affordable upgrade on a free builder, skip heroes before war". | free | Fast to write. | No guarantee; misses better plans. | Baseline to compare against. | Easy | 
+| Timefold (formerly OptaPlanner) | A planning engine for schedules. | free (open-source edition) | Strong for timetables. | Java-centric; heavier. | Java teams. | Hard | 
+| LLM writes the plan | Ask a chatbot for a schedule. | free tier | Readable. | Forgets constraints; the exact failure in the problem card. | Baseline to beat, never the planner. | Easy | 
+RECOMMENDED PICKOR-Tools CP-SAT, with greedy rules as the baseline you beat (stretch tier X2). Inputs first: every timer and level is shown with its source (API / OCR / typed) and OCR confidence, and the plan stays a draft until the player confirms them. Lines that depend on an unconfirmed input carry an "unconfirmed input" tag. The LLM only explains the solver's plan in friendly words, and each line keeps its constraint receipt ("Queen kept free: CWL day 1 starts in 2 days, source API league group fetched 14:02"). All other options above stay valid; swap if your team already knows one.Next: D13–D16 · Proof storage, screens, live callouts and evaluation →
+Section 3 · Technical approach
+
+## D13–D16 · Proof storage, screens, live callouts and evaluation
+Steps ⑦, ⑬, ⑭ and ⑮
+
+### D13 · Where do facts, claims and receipts live, and how are they made tamper-evident?
+The Fact Ledger and receipts must re-verify later.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| SQLite + append-only JSONL with a SHA-256 hash chain | One small database file for state; one log file where each line includes the hash of the previous line. | free | No server; any edit breaks the chain and is detectable; easy to show. | Single machine. | Default. | Easy | 
+| Supabase (Postgres) | Hosted database with an online console. | free tier (small project quota; check limits) | Shared across teammates and devices. | Internet needed; more setup. | Clan mode with many users. | Medium | 
+| Plain JSON files | One file per run. | free | Simplest. | Messy as data grows; no queries. | Very first prototype. | Very easy | 
+| Firebase | Hosted document store. | free tier | Real-time sync for the clan board. | Vendor lock-in; rules setup. | If you build a mobile app. | Medium | 
+RECOMMENDED PICKSQLite + JSONL hash chain. The receipt shows the chain hash; the Verify button recomputes it live. Say it precisely: the hash chain proves the record has not been silently changed since it was written. It does not prove the facts were right, or that whoever recorded them was honest. Accuracy comes from the claim-to-evidence check, the detector tests and the API. All other options above stay valid; swap if your team already knows one.
+
+### D14 · What does the player see, and what is it built with?
+An annotated base blueprint (boxes, range circles, path, risk heatmap, struck claims) plus a schedule view.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| FastAPI backend + one HTML page with a canvas | Python server; a single web page draws the base and overlays. | free (MIT) | Full control of drawing; works on any phone browser. | You write some JavaScript. | Default. | Medium | 
+| Streamlit | Python-only web apps. | free (Apache-2.0; free Community Cloud hosting) | Fastest to build; Python only. | Custom overlays and live timers are awkward. | All-Python team. | Easy | 
+| Gradio | Python UI for ML demos. | free (Apache-2.0; free Hugging Face Spaces) | Image-in, image-out demos are trivial. | Less control over layout. | Quick detector demo. | Easy | 
+| Next.js / React app | Full modern web front end. | free (MIT; Vercel free hobby tier) | Polished UI. | More code, more to learn. | Strong frontend teammate. | Medium–hard | 
+RECOMMENDED PICKFastAPI + one canvas page. Canvas makes the "struck claim fades to grey" and heatmap visuals easy, and the same page doubles as the live callout screen. All other options above stay valid; swap if your team already knows one.
+
+### D15 · How do live callouts reach the player without breaking rules or lagging?
+No AI may run during the raid (too slow, VideoGameBench/STAR) and nothing may touch the game (Supercell ToS).
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Second-screen page + browser voice, started by the player's tap | The player taps "Go" on a second device as the first troop lands; pre-checked callouts play on a timer using the browser's built-in speech. | free (Web Speech API) | Zero game contact; instant; works on any phone/laptop. | Timing drifts if the player deviates; player can tap "Shift +5 s". | Default. | Easy | 
+| Offline voice (Piper TTS) | Better-sounding local voice. | free (MIT) | Natural voice, no internet. | Extra setup. | If browser voice sounds robotic. | Medium | 
+| Smartwatch / phone notifications | Vibrations at key moments. | free | Discreet. | Hard to time precisely. | Optional extra. | Medium | 
+| Overlay on the game screen | Draw on top of the game. | — | Looks cool. | Needs screen-overlay permissions on the game device; may count as unauthorised third-party software. Avoid. | Never. | — | 
+| Live screen reading to sync callouts | Watch the game video to time callouts. | — | Exact timing. | Reads the game during play; grey zone under the Terms. Avoid. | Never. | — | 
+RECOMMENDED PICKSecond-screen page + browser voice, tap-to-start (stretch tier X3). Say this plainly: it is a precomputed callout script, not adaptive real-time coaching. It can't see a failed funnel, a stray troop or a changed battlefield. "Proofstrike never touches the game. The player plays every troop." All other options above stay valid; swap if your team already knows one.
+
+### D16 · How do we prove it works?
+Your standard: one metric on named data, against a baseline.
+
+| Option | What it is, in plain words | Free or paid | Pros | Cons | Best if | Difficulty for you | 
+| Hallucination test vs a single chatbot | Same model, same inputs, no gates. Count claims that are false (phantom buildings, wrong levels, broken rules). | free | Directly answers the problem card. | Needs careful labelling. | Headline metric (default). | Medium | 
+| Detector accuracy (precision / recall / mAP) | On the locked 20% test set of your own screenshots. | free | Standard and trusted. | Small test set at a hackathon. | Always. | Easy | 
+| Schedule test | 50 scripted villages with war calendars: count war-day hero conflicts, idle builder-hours, storage overflows. Solver vs greedy vs chatbot. | free | Clear numbers. | Synthetic villages. | Always. | Easy–medium | 
+| Simulator calibration | Compare the approximate simulator with recorded real replays and publish the error bars (plan on page 3.7). | free | Honest about the simulator's limits. | Manual work; a small replay set gives wide error bars. | Stretch tier, shown as a limit. | Medium | 
+| Real players | Clanmates use it in a real war. | free | Strongest proof (+12.3 pp for 1st place in your datasets). | Wars take days; may not fit. | Start early, before the event. | Medium | 
+RECOMMENDED PICKHallucination test vs chatbot as the headline, plus detector, schedule and calibration numbers. Put the four numbers on one slide. If clanmates try it in a real war before the event, add their outcome too. All other options above stay valid; swap if your team already knows one.Next: All picks on one page, and other good combinations →
+Section 3 · Technical approach
+
+## All picks on one page, and other good combinations
+The recommended stack, plus swaps for different team strengths
+
+| Step | Decision | Recommended pick | Cost / tier | 
+| ① | D1 Player data | Official API via coc.py | Free | 
+| ② | D2 Timers | OCR + one-tap confirm (+ in-game export if it exists) | Free · stretch X2 | 
+| ③ | D3 Base input | Screenshot + clanmate-replay traps | Free | 
+| ④ | D4 Detector | Fine-tuned YOLO + VLM cross-check | Free | 
+| ④ | D5 Training data | Public CC BY sets + own screenshots in Label Studio | Free | 
+| ⑤ | D6 Grid | Auto-fit + two-tap fallback | Free | 
+| ⑥ | D7 Rules | Curated Rules Pack with sources and status | Free | 
+| ⑧ | D8 Agent hand-offs | Python state machine + Pydantic | Free | 
+| ⑧ | D9 Brains | Groq + Gemini + Ollama fallback | Free tiers | 
+| ⑨ ⑫ | D10 Claim gate | Claim templates + code check + second verifier | Free | 
+| ⑩ | D11 Critic | MVP: rules + limited pathing check; stretch X1: approximate simulator + Monte Carlo | Free | 
+| ⑪ | D12 Planner | OR-Tools CP-SAT | Free · stretch X2 | 
+| ⑦ | D13 Storage | SQLite + JSONL hash chain | Free | 
+| ⑬ | D14 Screens | FastAPI + canvas page | Free | 
+| ⑭ | D15 Live | Precomputed script + browser voice | Free · stretch X3 | 
+| ⑮ | D16 Proof | Two-system demo + ablation + hallucination test (Section 6.6) | Free | 
+
+### Other combinations that also work
+
+| If your team… | Swap these | What you gain | What you lose | 
+| is all-Python and new to web | D14 → Streamlit; D8 → LangGraph | Faster UI | Harder custom overlays | 
+| has no GPU at all | D4 → Roboflow hosted training | No local training | Data public; internet needed | 
+| worries about AGPL | D4 → RT-DETR (Apache-2.0) | Permissive licence | Harder training | 
+| wants zero internet risk on stage | D9 → Ollama only; cache API snapshot | Demo can't fail on Wi-Fi | Slower, simpler wording | 
+| has a strong frontend person | D14 → Next.js | Polished UI | More code | 
+
+Total cost of the recommended stack: ₹0. Everything is free or free-tier; the only "cost" is the Supercell developer key (free) and your time labelling images.
+Next: How we audited Proofstrike →
+Section 4 · Drawbacks
+
+## How we audited Proofstrike
+Walking our own flow as a strict invigilator, step by step
+
+We walked through Proofstrike's own 15-step flow (page 3.1) and at each step asked six hard questions:
+
+- WrongWhat if the input or a component is simply wrong?
+- MissingWhat if something we need is absent or hidden?
+- StaleWhat if it was right yesterday but not today?
+- HostileWhat if someone tries to abuse it, or it breaks a rule?
+- OverloadedWhat if limits, time or scale run out on stage?
+- Over-trustedWhat if people believe it more than they should?
+
+Each weak point below comes with a fix we build and an honest note of what still remains. Say these out loud before the judges find them.
+Next: Weak points in reading the base and the account →
+Section 4 · Drawbacks
+
+## Weak points in reading the base and the account
+Steps ① to ⑥
+
+| # | Weak point we found | How it would show up | Fix | What still remains | 
+| W1 | Wrong: the detector was trained on old bases (public sets stop at Town Hall 13). | A Town Hall 16 Inferno Tower or a new defense is missed or called something else. | Retrain on your own current screenshots; add an "unknown building" class; anything below the confidence line goes to a one-tap confirm. | New buildings released after the event will be "unknown" until retrained; the app says so. | 
+| W2 | Wrong: sceneries and building skins change how things look. | A skinned Town Hall or a dark scenery confuses the detector. | Collect screenshots across sceneries; measure accuracy per scenery and show the weakest one. | Rare skins will stay weaker. | 
+| W3 | Missing: the screenshot is cropped or zoomed in. | Edge defenses disappear; grid fit is wrong. | Grid-fit score + building count check (a Town Hall level has a known number of each defense); if counts are short, ask for a second screenshot. | Counts per Town Hall must be kept in the Rules Pack. | 
+| W4 | Missing: the API has no building levels or timers. | The Economy agent can't see that builders are busy. | OCR + confirm, or the in-game export if it exists; facts tagged "player-confirmed". | If the player skips confirming, the plan is marked "based on unconfirmed timers". | 
+| W5 | Missing: the clan's war log is private. | get_current_war returns nothing, so war days are unknown. | Ask the player for war start time once; tag as "player-entered"; solver uses a safe window. | Less exact, but never silent. | 
+| W6 | Overloaded: the API key is tied to one IP; hackathon Wi-Fi changes IP. | Every API call fails during the demo. | Use coc.py's login that renews keys automatically; keep a cached snapshot of the demo player; mobile hotspot as backup. | Cached data is labelled with its time stamp. | 
+| W7 | Hostile: someone enters another player's tag to spy on them. | Plans built for an account they don't own. | Personal plans need the in-game API token check (verify_player_token); public data (like a war base) doesn't. | Public profile data is public in the game anyway. | 
+| W8 | Hostile/privacy: screenshots contain player names and clan chat. | Personal data stored in our logs. | Blur the chat and name areas before saving; store only the cropped base and the derived map. | Names on the enemy base banner are public in war. | Next: Weak points in rules, agents and the simulator →
+Section 4 · Drawbacks
+
+## Weak points in rules, agents and the simulator
+Steps ⑥ to ⑫
+
+| # | Weak point we found | How it would show up | Fix | What still remains | 
+| W9 | Stale: a balance update lands during or right after the hackathon. | Ranges or hero rules in the Rules Pack are now wrong. | Each rule has a "valid from" date and source; the app checks the game's latest update date and shows "Rules Pack may be out of date" until a person re-checks. | A person must still read the patch notes; we don't auto-trust scraped changes. | 
+| W10 | Wrong: sources disagree on a rule (heroes while upgrading, 2026). | The solver blocks or allows an upgrade on a guess. | Rule status "contested" with all sources linked; solver takes the safe side and the card explains the choice. | Player may lose some upgrade time if the safe side is overly cautious. | 
+| W11 | Hostile (to truth): agents agree with each other instead of with the facts (sycophancy). | A wrong plan survives because "everyone agreed". | Votes count for nothing; only facts and simulation traces can change a verdict; we log every time a claim flips. | Bad facts (e.g. a detector error) can still pass. W1 fixes cover that. | 
+| W12 | Wrong: an agent returns broken or mistyped JSON. | Cascading failure down the chain (seen in part2 row_id 156845). | Pydantic validation at every hand-off; one retry with the error message; then the step is marked "failed safely" and skipped. | A failed step means less advice, never wrong advice. | 
+| W13 | Wrong: the simulator is approximate; Clash of Clans troop AI, targeting and combat are complex. | Convincing numbers that are not accurate. | Labelled "approximate simulator" everywhere; calibration report with error bars against real replays (page 3.7); the Critic may only rank plans when the gap is bigger than the error bar; MVP uses only a limited pathing check. | A few dozen replays from one clan can't prove it works on every base; we say so. | 
+| W13b | Wrong: a claim cites a real fact but draws the wrong conclusion (e.g. "Inferno at 20,20" → "north entry is safe"). | A gate that only checks fact IDs lets it pass. | Claim templates with plain-code re-computation of the conclusion, a second independent verifier, and fact values shown beside each claim (page 3.6). | Only template claims are checkable; wrong facts still give wrong answers. | 
+| W14 | Missing: traps and Clan Castle troops are hidden. | The plan walks into a Giant Bomb pair. | Monte Carlo over guessed trap layouts; replay-revealed traps become facts; output always says "guessed" or "revealed". | A truly unusual trap layout can still surprise. | 
+| W15 | Overloaded: too many claims to check; the gate becomes slow. | War Prep takes a minute. | Claims are small; validator is plain code (milliseconds); simulation runs vectorised in NumPy with a cap of 500 runs. | Very large clan boards may need a background queue. | 
+| W16 | Missing: the solver finds no valid schedule. | Player gets nothing. | CP-SAT proves infeasibility; we relax soft rules in a fixed order and show which one we relaxed and why. | The player must accept one trade-off. | Next: Weak points in live use and in the real world →
+Section 4 · Drawbacks
+
+## Weak points in live use and in the real world
+Steps ⑬ to ⑮, plus rules, people and money
+
+| # | Weak point we found | How it would show up | Fix | What still remains | 
+| W17 | Hostile (rules): a judge asks, "Isn't this cheating?" | Doubts about Supercell's Terms. | Zero game input, no memory reading, no overlay, no login sharing; only the official API and player screenshots. Quote ToS §1.1 and show the code has no input-sending library. | Supercell could change its policy; we would follow it. | 
+| W18 | Hostile (IP): using Supercell art or names in our UI. | Fan Content Policy problems. | Our own icons for buildings; the required line "This material is unofficial and is not endorsed by Supercell"; no fees charged; no modified Supercell assets. | If ever commercial, a licence from Supercell would be needed. | 
+| W19 | Over-trusted: the player follows the plan blindly and still loses. | Blame and lost trust. | Every card shows confidence and the assumptions it rests on; "advice, not a guarantee" in the footer. | People will still over-trust sometimes. | 
+| W20 | Over-trusted (live): the callout script is precomputed and can't react to a failed funnel, a stray troop or a changed battlefield. | Callouts keep going after the plan has already gone wrong. | Called a "precomputed callout script", never "real-time coaching"; "Shift +5 s", "Skip" and "Stop" buttons; stretch tier only. | It will never adapt; adaptive help would need live screen reading, which we refuse. | 
+| W20b | Wrong inputs: the economy planner can be perfectly optimal on wrong timers. | A neat schedule that wastes a builder or downs a hero. | Every input shown with its source and OCR confidence; plan stays a draft until the player confirms; lines resting on unconfirmed inputs are tagged. | The plan is only as right as what the player confirms. | 
+| W20c | Over-trusted proof: people read the hash as "this is true". | A judge or player thinks the receipt proves the advice is correct. | Wording everywhere: "the hash proves the record was not changed afterwards; it does not prove the facts were right or the recorder honest". | Accuracy rests on the checks and tests, not the hash. | 
+| W20d | Overloaded scope: too many parts for one hackathon. | Half-built features everywhere, nothing proven. | Hard MVP core (Scout, Tactician, Critic, Reviewer, Proof Ledger) built and proven first; everything else is a labelled stretch tier (6.1). | Stretch features may not exist on demo day, and that is fine. | 
+| W21 | Overloaded: free-tier LLM caps hit on stage. | Agents time out during the demo. | Cache every agent answer by input hash; Ollama local fallback; the demo runs once before going on stage to warm the cache. | A brand-new base on stage uses fresh calls; keep one in reserve. | 
+| W22 | Over-trusted (our own numbers): the test set is small and labelled by us. | Judges doubt the accuracy numbers. | Lock the test set before training; two people label it separately and we report their agreement; publish the labels. | Small sample; we say so. | 
+| W23 | Hostile: some tournaments may ban outside help during live matches. unverified | A player uses live callouts where they are not allowed. | "Tournament mode" turns live callouts off; War Prep (planning before the raid) stays. | Each tournament's rules must be checked by the player. | 
+| W24 | Reality check: "It's only a game." | Judges rate impact low. | Show the engine is general (claims tied to facts, evidence-only critics, solver plans) and the measured drop in hallucinations; one sentence, not a second product. | The demo stays on Clash of Clans. | Next: The peak moment: the night before CWL day 3 →
+Section 5 · Scenario
+
+## The peak moment: the night before CWL day 3
+Beats 1–4 are the MVP core; beats 5–6 appear only if the stretch tier is built
+
+The players and clan in this scene are made up for the demo. Every number they see comes from the real system on demo day.
+
+### Set-up
+
+Kavya leads a clan in Clan War League. Day 3 battle day starts in 14 hours. Her mirror target is a Town Hall 16 war base that one clanmate already attacked and only 1-starred. She has two builders finishing tonight and an idle Laboratory. She opens Proofstrike on her laptop.
+
+### Beat 1: the chatbot fails, on screen (20 seconds)
+
+On the left of the screen, a plain chatbot (same model, no gates) gets the same inputs. It says: "Attack from the bottom; take out the 3 Air Defenses first; start your Archer Queen upgrade tonight." The audience nods; it sounds smart.
+
+### Beat 2: the Scout reads the base (20 seconds)
+
+Kavya drops the screenshot. Boxes appear on every defense within a second, then snap onto the tile grid with range circles. One building shows a yellow outline: "Scattershot, confidence 0.61, please confirm." She taps ✓. (Stretch X5: if a clanmate's replay is loaded, two Giant Bombs that fired are marked "revealed by replay".)
+
+### Beat 3: claims get struck, live (30 seconds)
+
+The Tactician proposes. Its claims stream into the Chief Reviewer panel, and some fade to grey with a reason:
+
+- "Take out the 3 Air Defenses at the bottom" Struck: the detector found 4 Air Defenses, and none are in the bottom compartment (facts F-112 to F-115).
+
+- "Your Queen is level 95" Struck: the official API says level 90 (fact F-003, fetched 21:14).
+
+- "Start the Archer Queen upgrade tonight" Blocked: CWL battle days continue for 5 more days (league group fetched 21:14); the rule "upgrading heroes can't fight in CWL" is contested, so we take the safe side. Three sources linked.
+
+The chatbot's three confident sentences were all wrong. The room laughs.
+
+### Beat 4: the Critic proves, it doesn't argue (40 seconds)
+
+The Tactician wants to enter at 6 o'clock and claims entry_exposure(south, 6) ≤ 1. The code check walks the entry tiles: an Inferno and a Scattershot both cover them, so the claim is struck, with the two fact values shown beside it. The Critic's limited pathing check shows the Queen's path crossing the Inferno range for 7 tiles. The revised plan enters at 4 o'clock; its exposure claim recomputes as true, and the second verifier agrees. The Chief Reviewer shows one checked blueprint, every claim next to its evidence, with a receipt. (In the stretch tier, the approximate simulator adds a relative risk with error bars. We never show a star prediction.)
+
+### Beat 5 · stretch tier X2: tonight's village plan (20 seconds, only if built)
+
+The Economy agent's solver schedule appears: both builders get the two longest affordable defense upgrades, finishing before storage caps; the Lab starts a spell upgrade that finishes before day 5; heroes stay free all week; the hero upgrade moves to the day after CWL ends. Every line has a small "why" link, and two timers read by OCR are tagged "please confirm" until Kavya taps them.
+
+### Beat 6 · stretch tier X3: the raid (30 seconds, only if built)
+
+Next day Kavya plays on her phone; her laptop sits beside it. She taps "Go" as the first troop lands. The laptop speaks: "Funnel set. Queen in now." … "Rage on the Queen: Inferno ahead." … "Hold the Warden ability: 4 seconds." She plays every troop by hand. The callouts are a precomputed script from the checked plan; if her funnel fails, she taps Stop. It is a rehearsed coach's script, not real-time intelligence.
+
+### The closing line for the judges
+
+"The chatbot made three confident claims. All three were false. Proofstrike struck them before Kavya saw them, and proved the plan that won. In our test set of [N] bases, it cut false claims from [X]% to [Y]%. No call reaches you unproven."
+
+Fill [N], [X] and [Y] with your real measured numbers on the day. Never put a number on a slide you haven't measured.
+Next: The two-system demo: same input, two systems →
+Section 5 · Scenario
+
+## The two-system demo: same input, two systems
+The judge's suggested winning moment, ready to run
+
+Run the same input through an ordinary AI and through Proofstrike, side by side, then let the judges inspect the evidence themselves.
+
+| | Ordinary AI (baseline) | Proofstrike | 
+| Model | The same language model Proofstrike's Tactician uses | Same model, plus the facts, templates and gates | 
+| Input | The same base screenshot + the same player levels | Same | 
+| What it outputs | A fluent attack plan in free text | Typed claims, each next to its fact values; struck claims in grey with reasons | 
+| What judges can check | Nothing; they must trust it | Click any claim → see the box on the screenshot, the API value, the rule source and date, and the recomputed check | 
+
+### Script (about 90 seconds)
+
+- Upload the screenshot once; both panes start.
+
+- Left pane: the ordinary AI's plan. Read out one confident sentence (for example a wrong Air Defense count or a wrong hero level).
+
+- Right pane: the same sentence as a claim, struck, with the fact values beside it ("detected: 4 Air Defenses at tiles … ; API: Queen 90").
+
+- Hand the laptop to a judge: "Click any claim." They open the evidence and the recomputed check.
+
+- Press Verify: the hash chain recomputes, and you say: "This proves the record wasn't changed after the advice was given. Whether the advice is right comes from the checks you just clicked."
+
+- Show the one-slide numbers from 6.6: false-claim rate of both systems on the frozen test set.
+
+Rehearse with the cached demo inputs so the network can't break it. Use a base from the frozen test set that was not used to tune anything.
+Next: Build order: the MVP core first, then the stretch tier →
+Section 6 · Roadmap
+
+## Build order: the MVP core first, then the stretch tier
+Ordered by what depends on what; no clock times, you plan your own hours
+
+Rule one: the MVP core must work end to end, and be measured, before any stretch item starts. A smaller system that is proven beats a big one that is half-built.
+
+### Tier 1 · MVP core (promised and proven)
+
+| Stage | What gets built | Needs first | Produces (feeds the next stage) | Done when | 
+| M0 · Contracts | Shared shapes: Fact, Claim (with template name), Verdict, Receipt, as Pydantic models in core/schemas.py. | Nothing. | One language every part speaks. | Example JSON for each shape passes validation. | 
+| M1 · Proof Ledger | SQLite tables + append-only ledger.jsonl with the hash chain (core/ledger.py). | M0 | Somewhere to record every fact and verdict, with tamper evidence (not proof of accuracy). | verify_chain() catches a hand-edited line. | 
+| M2a · Player levels | sources/account.py: coc.py get_player → facts; typed-in form as fallback, tagged "typed". | M0, M1 | Facts F-0xx with source + time. | Demo player's levels appear as facts. | 
+| M2b · Rules Pack (small) | rules/rules_pack.yaml with only the rules the MVP templates need: ranges, footprints, max counts per Town Hall, the contested hero rule. | M0, M1 | Rule facts with source, date, status. | Every rule used by a template has a source. | 
+| M2c · Labelled data + split | data/labels/ for ~12 classes; frozen test split by base, labelled twice (plan on page 3.3). | Nothing (start on day one, in parallel). | Training set + frozen test set. | Test set frozen before any training. | 
+| M3 · Scout | vision/train.py, detect.py, grid.py: boxes, confidence, tiles, range circles; thresholds; one-tap correction. | M2c, M2b | Base-map facts B-xxx (accepted / confirmed / corrected). | Per-class precision and recall saved in eval/results/detector.json. | 
+| M4 · Claim templates + checks | core/templates.py: count, level, entry_exposure, path_crosses, rule_allows, hidden_risk, opinion, each with a plain-code check function. | M0, M2b, M3 | Recompute-the-conclusion checks. | Unit tests: a planted wrong conclusion with a valid fact ID is rejected. | 
+| M5 · Tactician | agents/tactician.py + prompt: outputs only template claims. | M2a, M3, M4 | Attack plan as claims. | Every output parses into a template. | 
+| M6 · Critic (limited) | sim/pathcheck.py: A* path for the lead hero vs range circles + rule checks. Labelled approximate. | M3, M2b | Objections with a path trace. | Same input → same trace. | 
+| M7 · Chief Reviewer | core/gate.py (template checks on the whole plan) + agents/verifier.py (second model, different provider) + core/receipt.py. | M4, M5, M6 | Accepted / struck / disputed claims with reasons and a receipt. | Planted false claims are struck with the right reason. | 
+| M8 · Screens | app/main.py + web/index.html, blueprint.js, claims.js (two-system view, evidence on click, Verify button). | M7 | The demo. | Works on a phone browser. | 
+| M9 · Proof | eval/: baseline, hallucination test, ablation (plan on page 6.6). | M8 | The numbers on one slide. | Results saved in eval/results/. | 
+| M10 · Demo safety | Cached player + base, warmed model cache, offline fallback model, hotspot. | M8, M9 | A demo that can't fail on Wi-Fi. | Full demo runs with the network unplugged. | 
+
+### Tier 2 · Stretch (only after M0–M10 work)
+
+| Stretch item | What it adds | Depends on | Honest label on screen | 
+| X1 · Approximate simulator + Monte Carlo | Trap-guess runs, relative risk, heatmap; calibration report with error bars (page 3.7). | M3, M6, recorded replays | "Approximate simulator; compares plans, does not predict stars." | 
+| X2 · Upgrade & Economy agent | OCR timers + CP-SAT schedule around war days. | M1, M2a, M4 (rule_allows), war calendar from API | "Draft until you confirm the inputs." | 
+| X3 · Callout script | Precomputed voice callouts on a second screen, tap to start. | M7 (a checked plan) | "Precomputed script, not real-time coaching." | 
+| X4 · Clan war board | Who attacks which base with which checked plan. | M7, M8 | "Plans checked against facts, not guaranteed." | 
+| X5 · Replay-revealed traps | Player marks traps a clanmate's attack revealed. | M3, X1 (or M6) | "Revealed by replay" vs "guessed". | 
+
+### Who can start together
+
+- Day one, in parallel: M0 then M1 (one person), M2c labelling (two people), M2b Rules Pack (one person).
+
+- Once boxes exist: M3 grid and thresholds → M4 templates and M6 limited path check side by side.
+
+- Last for the core: M5 → M7 → M8 → M9 → M10.
+
+- Only then: pick stretch items in this order: X1 (strengthens the Critic), X2, X3, X5, X4.
+
+Next: Every folder and file, and what lives in it →
+Section 6 · Roadmap
+
+## Every folder and file, and what lives in it
+So you can point at any file and explain it
+
+proofstrike/
+├── core/
+│ ├── schemas.py # Fact, Claim, Verdict, Plan, Receipt (Pydantic shapes)
+│ ├── ledger.py # SQLite writes + ledger.jsonl hash chain + verify_chain()
+│ ├── templates.py # claim templates + plain-code check functions (MVP)
+│ ├── gate.py # runs template checks on each claim and the whole plan
+│ └── receipt.py # bundles a card's proof; recomputes hashes
+├── sources/
+│ ├── account.py # coc.py: get_player, get_current_war, get_league_group, verify_player_token
+│ └── timers.py # OCR of builder/Lab screenshots + confirm form
+├── rules/
+│ ├── rules_pack.yaml # every rule: value, source URL, date read, status
+│ └── load_rules.py # YAML -> Rule facts (R-xxx)
+├── vision/
+│ ├── train.py # fine-tune the detector on data/labels
+│ ├── detect.py # screenshot -> boxes + class + confidence
+│ ├── grid.py # boxes -> 44x44 tiles + range circles + fit score
+│ └── crosscheck.py # VLM second opinion; disagreements -> confirm queue
+├── sim/
+│ ├── pathcheck.py # MVP: lead-hero A* path vs range circles (approximate)
+│ ├── grid_sim.py # STRETCH X1: approximate simulator
+│ ├── traps.py # STRETCH: trap guess map
+│ ├── montecarlo.py # STRETCH X1: many runs -> relative risk + heatmap
+│ └── calibrate.py # STRETCH X1: error bars vs real replays
+├── plan/ # STRETCH X2
+│ ├── solver.py # OR-Tools CP-SAT schedule with war-day rules
+│ └── greedy.py # simple baseline we must beat
+├── agents/
+│ ├── loop.py # the state machine: who runs when, gates in between
+│ ├── scout.py tactician.py critic.py reviewer.py # MVP
+│ ├── verifier.py # MVP: second, independent model
+│ ├── economy.py # STRETCH X2
+│ └── prompts/ # one text file per agent (shown to judges)
+├── app/
+│ └── main.py # FastAPI: /prep /village /verify /live
+├── web/
+│ ├── index.html # single page
+│ ├── blueprint.js # canvas: boxes, ranges, path, heatmap, struck claims
+│ ├── schedule.js # day-by-day plan with "why" links
+│ ├── claims.js # MVP: two-system view, evidence on click
+│ └── live.js # STRETCH X3: precomputed callout script
+├── data/
+│ ├── raw/ # screenshots (names and chat blurred)
+│ ├── labels/ # YOLO label files
+│ ├── test_locked/ # 20% test set, never used in training
+│ └── demo/ # cached player JSON + base for the stage
+├── store/
+│ ├── proofstrike.db # SQLite
+│ └── ledger.jsonl # append-only, hash-chained
+├── eval/
+│ ├── baseline_chatbot.py hallucination_test.py ablation.py # MVP
+│ ├── schedule_test.py calibrate_sim.py # STRETCH
+│ └── results/ # the numbers on your slide
+└── README.md # credits (CC BY datasets), Supercell disclaimer, how to run
+
+| Folder | Data inside | Stored how | Sensitive? | 
+| data/raw | Base screenshots | PNG files; chat and name areas blurred before saving | Low after blurring | 
+| data/labels | Boxes per image | Plain text, one line per box | No | 
+| data/demo | One player snapshot + one base | JSON + PNG, with fetch time | Your own account only | 
+| store/proofstrike.db | Facts, claims, verdicts, plans | SQLite tables | Player tags (public in game) | 
+| store/ledger.jsonl | Every fact and verdict in order | One JSON per line + hash of previous line | No secrets | 
+| .env (never committed) | Supercell API key/login, LLM keys | Environment variables | Yes: never in Git | 
+Next: Data shapes, hashes and where they happen →
+Section 6 · Roadmap
+
+## Data shapes, hashes and where they happen
+What a fact, a claim and a receipt actually look like
+
+### A Fact (stored in SQLite and appended to the ledger)
+
+{ "id": "F-003", "kind": "account.hero_level",
+ "subject": "Archer Queen", "value": 90,
+ "source": "official_api:get_player", "fetched_at": "2026-12-04T21:14:05+05:30",
+ "status": "confirmed", "prev_hash": "9c1e…", "hash": "4be0…" }
+
+### A Rule fact (from rules_pack.yaml)
+
+- id: R-041
+ rule: "upgrading heroes can fight in Clan War League"
+ value: unknown
+ status: contested
+ sources:
+ - {url: "https://www.sportsdunia.com/gaming/clash-of-clans-use-heroes-while-upgrading", read: 2026-12-04, says: "bug"}
+ - {url: "https://www.talkesport.com/news/clash-of-clans-leaks/", read: 2026-12-04, says: "friendly battles only (unverified)"}
+ - {url: "https://blueprintcoc.com/blogs/clash-of-clans-guides/how-to-upgrade-heroes-without-missing-wars", read: 2026-12-04, says: "no"}
+ safe_side: false # the solver assumes they CAN'T fight
+
+### A Claim (what an agent is allowed to say)
+
+{ "id": "C-208", "agent": "tactician",
+ "text": "Destroy the Air Defenses in the bottom compartment first",
+ "type": "target_order", "targets": ["air_defense@bottom"],
+ "cites": ["B-112", "B-113", "B-114"] }
+
+### A Verdict (written by the gate)
+
+{ "claim": "C-208", "template": "count(air_defense, bottom) = 3", "result": "struck",
+ "recomputed": "count(air_defense, bottom) = 0",
+ "reason": "No air_defense facts in compartment 'bottom'; detected at tiles (12,30),(22,9),(31,18),(25,25)",
+ "checked_facts": ["B-112","B-113","B-114","B-115"], "hash": "a71d…" }
+
+### Where hashing happens (and why)
+
+| Moment | What is hashed | Why | 
+| Every new fact or verdict | The line's content + the previous line's hash (SHA-256) | Any later edit breaks the chain; tamper-evident history. | 
+| Rules Pack load | The whole YAML file | The receipt records exactly which rules version was used. | 
+| Screenshot in | The image bytes | Proves the blueprint came from that exact picture. | 
+| Receipt made | List of fact hashes + verdict hashes + rules hash | One short code that stands for the whole proof. | 
+| "Verify" pressed | Recompute all of the above | Live proof in front of judges. | 
+
+What the hash chain proves, precisely: the stored record has not been silently changed since it was written. It does not prove the original facts were accurate, and it does not prove that whoever recorded them was trustworthy. Accuracy comes from the claim-to-evidence checks (3.6), the detector tests (3.3) and the official API.
+Next: The whole system in one picture →
+Section 6 · Roadmap
+
+## The whole system in one picture
+23 numbered steps; follow the numbers to explain Proofstrike end to end
+
+Zoom:FitLargeHuge
+
+Proofstrike: every arrow is data; purple boxes use AI; red boxes can say "no"; STRETCH tags = built only after the MVP coreINPUTSwhat the player gives, and outside sourcesFACT LAYERplain code turns inputs into FactsAGENT ROOMagents read Facts only; gates in betweenWHAT THE PLAYER SEESscreens, live voice, proofSupercell official APIdeveloper.clashofclans.comvia coc.py (MIT)free key, tied to IPOUTSIDEPlayer: tag + in-game tokenno game login ever askedtoken proves ownershipPLAYERBuilder / Lab screenshotswhat is busy and until when(API has no timers)PLAYEREnemy base screenshottaken by hand while scoutingnames and chat blurredPLAYERClanmate replay of same basetraps that fired are markedguess becomes factPLAYERPatch notes, wiki, game dataSupercell blog, coc.py metadataevery rule keeps its URL + dateOUTSIDEsources/account.pylevels: troops, heroes, equipmentwar + CWL calendarverify_player_tokensources/timers.pyOCR reads names + timesplayer confirms with one tapSTRETCHvision/detect.py + crosscheckboxes + confidence; >=0.75 fact,0.40-0.75 player confirms,tap to correct any boxAIvision/grid.pyboxes -> 44x44 tiles + rangesfit score; 2-tap fallbacksim/traps.pytrap guess map from design prior+ replay-revealed trapsSTRETCHrules/rules_pack.yamlvalue + source + date + statusconfirmed / contested / unknownFACT LEDGERstore/proofstrike.db (SQLite)store/ledger.jsonl, append-onlyeach line holds hash of previousIDs: F- account, T- timers,B- base map, R- rules, V- verdictsSHA-256Scout agentdescribes the base map factsthreat list: Infernos, Scattershots,Air Defenses, CC rangeAIBattle Tactician agentarmy, entry, funnel, spells,hero timings, as templateclaims that cite fact IDsAIClaim gate (templates + checks)recomputes each conclusionfrom the fact values;mismatch or contested -> STRUCKCODECritic (approximate checks)MVP: rules + hero path vs rangesstretch X1: approx. simulatorobjects ONLY with a traceAI + CHECKUpgrade & Economy + solverplan/solver.py (OR-Tools CP-SAT)needed heroes free on war days;draft until inputs confirmedSTRETCH X2Chief Reviewer gatewhole-plan check + 2nd verifier(different model, facts only)disagree -> held as disputedCODE + AIcore/receipt.pyfacts used + claims struck+ rules version -> one hashBlueprint (web/blueprint.js)boxes, range circles, path,heatmap only in stretch X1Struck-claims panelwrong claims fade to greywith the reason shownUpgrade scheduleday by day, builders + Labinputs shown with confidenceSTRETCH X2Live callouts (web/live.js)precomputed script on a timer;not adaptive; no AI runs liveSTRETCH X3Player plays every trooptaps Go on the 2nd screenShift +5 s / Skip buttonsPLAYERThe game on the phoneProofstrike sends it nothing:no taps, no overlay, no memory readGAMEVerify buttonproves record unchanged,NOT that facts are righteval/ : proof numbersfalse-claim rate vs ordinary AIablation: 2 vs 5 agentsdetector precision / recallstretch: simulator error barsPROOF
+1
+2
+3
+4
+5
+6
+7
+
+8every output becomes a Fact
+9
+
+agents read Facts only
+10
+11
+12claims that passed
+13objection = path or sim trace
+14
+15
+16
+17verdicts + receipt written back
+18
+
+19
+20hands only
+21
+22recompute hash chain
+23facts + verdicts -> measured numbersuses an AI modelplain-code gate that can say nothe player actsoutside usplain codeNo arrow ever enters the game. The only link to the game is the player's own hands (step 20).
+
+| # | Arrow | What happens | 
+| 1 | Supercell API ⇄ account.py | account.py asks the official API (through coc.py) for the player's levels, current war and CWL group. Keys are free but tied to one IP. | 
+| 2 | Player → account.py | The player gives their tag and the in-game API token; verify_player_token proves they own the account. We never ask for a login. | 
+| 3 | Screenshots → timers.py | OCR reads builder and Laboratory timers; the player confirms each with one tap (the API has no timers). | 
+| 4 | Base screenshot → detect.py | YOLO draws a box, class and confidence for every building; a VLM gives a second opinion; disagreements go to the player. | 
+| 5 | detect.py → grid.py | Boxes are snapped to the 44×44 tile grid and given range circles; a fit score says how sure the map is. | 
+| 6 | Replay → traps.py | Traps revealed by a clanmate's attack become facts; the rest of the trap map is a labelled guess. | 
+| 7 | Sources → rules_pack.yaml | Rules come from patch notes, game data and wiki, each with URL, date and status (confirmed / contested / unknown). | 
+| 8 | Everything → Fact Ledger | Every output becomes a numbered Fact in SQLite and a hash-chained line in ledger.jsonl. | 
+| 9 | Fact Ledger → agents | Agents read Facts only; they never see raw pixels or the internet. | 
+| 10 | Scout → Tactician | The Scout's threat list (from map facts) is handed over as typed claims. | 
+| 11 | Tactician → Claim gate | The attack plan arrives as template claims; plain code recomputes each conclusion from the fact values and strikes mismatches with a reason (page 3.6). | 
+| 12 | Gate → Critic | Only claims whose conclusions recompute correctly reach the Critic. MVP: rule checks + the lead hero's path vs range circles. Stretch: the approximate simulator. | 
+| 13 | Critic ⇢ Tactician | An objection must carry a failing simulation trace; the Tactician revises. Opinion alone can't send a plan back. | 
+| 14 | Critic → Chief Reviewer | The surviving plan, with its success rate and heatmap, goes to the final gate. | 
+| 15 | Economy + solver → Chief Reviewer | The CP-SAT schedule, with a constraint receipt per line, goes to the final gate. | 
+| 16 | Chief Reviewer → receipt.py | Whole-plan re-check plus a second, independent model that sees only facts and claims; disagreements are held as disputed. A receipt hash is made. | 
+| 17 | Receipt → Fact Ledger | Verdicts and receipts are written back, so history can be checked later. | 
+| 18 | Chief Reviewer → screens | Only surviving claims reach the blueprint, struck-claims panel, schedule and callout script. | 
+| 19 | Live screen ⇄ player | Stretch X3: the player taps Go; a precomputed callout script plays by voice; Shift/Skip/Stop buttons. It does not adapt to the raid. | 
+| 20 | Player → game | The player plays every troop by hand. Proofstrike sends the game nothing. | 
+| 21 | Receipt → Verify button | Each card carries its receipt hash. | 
+| 22 | Verify → Fact Ledger | Pressing Verify recomputes the chain live. This proves the record wasn't changed afterwards. It does not prove the facts were accurate. | 
+| 23 | Ledger → eval | Stored facts and verdicts produce the proof numbers: false-claim rate vs ordinary AI, ablation, detector scores (page 6.6). | 
+Next: The 10 judge questions, answered →
+Section 6 · Roadmap
+
+## The 10 judge questions, answered
+What each question expects, what you show, and the honest limit
+
+| # | Judge asks | What you show (live) | What you say | Honest limit | 
+| 1 | How do you know a claim is true? | Click a claim → its template, the fact values and the recomputed check; then a struck claim with its mismatch. | "Agents can only make template claims. Code recomputes each conclusion from the fact values, and a second model from another provider must agree." | Only template claims are checkable; others are shown as opinion and never decide. | 
+| 2 | What if the Scout detects the wrong building? | A yellow 0.40–0.75 box; tap to correct; the count check flagging a missing Air Defense. | "Boxes at 0.75 or higher become facts. Lower ones need a tap. Corrections are logged and used for retraining." | A confident mistake (high score, wrong class) can slip through; the count check catches some of these, not all. | 
+| 3 | Why five agents? Why not two? | The ablation slide (6.6): 2-agent vs 5-agent false-claim rates on the same test set. | "Each agent owns one tool and one kind of proof. We measured what happens when we merge them." | If the ablation shows no gain for one agent, say so and merge it. The measurement decides. | 
+| 4 | How accurate is your simulator? | MVP: "We don't run a full simulator; the Critic checks the hero's path against range circles, labelled approximate." Stretch: the calibration report with error bars. | "It compares plans; it never predicts stars. It may only rank plans when the gap is bigger than the error bar." | A few dozen replays from one clan can't prove it generalises. | 
+| 5 | What happens when the API fails? | Unplug the network: cached snapshot with its time stamp; typed-in levels tagged "typed". | "Every fact carries its source and time. When data is old, claims that depend on it say so." | Cached data may be out of date; we show its age. | 
+| 6 | How do you prove the ledger wasn't modified? | Edit one line of ledger.jsonl by hand, press Verify: the chain breaks at that line. | "The hash chain proves the record wasn't changed afterwards." | It does not prove the facts were accurate, or that the person who recorded them was honest. | 
+| 7 | What if two agents disagree? | The Critic's objection with its path trace; the Tactician's revision; a "disputed" claim when code and second verifier disagree. | "Disagreement is settled by evidence: a recomputed check or a trace. A majority vote counts for nothing." | If neither side has checkable evidence, the claim stays disputed and is not used. | 
+| 8 | What happens when the game updates? | A rule with its source, date and status; the "Rules Pack may be out of date" banner; the contested hero rule. | "Rules are versioned with sources. After an update, affected claims are flagged until a person re-checks." | A person still has to read the patch notes. | 
+| 9 | Does Supercell permit this? | ToS §1.1 and the Fair Play page; the code has no input-sending or memory-reading library. | "We use only the official API and screenshots the player takes. Nothing touches the game. Non-commercial, with the required disclaimer." | Policies can change; this is our reading of the public pages, not legal advice. | 
+| 10 | What have you actually implemented? | The MVP core end to end (M0–M10), then any stretch items that exist, each tagged. | "Here is what runs, here is what we measured, and here is what is still a design." | Never present a stretch item as working unless it is. | 
+
+### Quick answers about each part
+
+| Part | Judge asks | You answer | 
+| Detector | "Why not just ask a vision chatbot?" | Vision chat models scored 58% on simple visual tasks; our detector gives boxes with confidence, thresholds and one-tap correction. | 
+| Grid fitter | "Why a grid?" | Ranges and paths live on tiles. Pixel distances change with zoom. | 
+| Claim templates | "Isn't a template too limiting?" | Yes, on purpose: anything that decides must be checkable. Everything else is shown as opinion. | 
+| Callout script (stretch) | "Is it real-time coaching?" | No. It is a precomputed script from a checked plan, timed from the player's tap. It can't react to the raid, and we say so. | 
+| Economy planner (stretch) | "What if the timers are wrong?" | The plan is a draft until the player confirms the inputs; lines resting on unconfirmed inputs are tagged. A perfect plan on wrong inputs is still wrong. | Next: Proof plan: hallucination test and ablation →
+Section 6 · Roadmap
+
+## Proof plan: hallucination test and ablation
+Prove fewer features exceptionally well
+
+### Test set (frozen before anything is tuned)
+
+- Bases: the frozen detector test split (by base), aim for about 30 bases; report the real number.
+
+- Players: 3–5 real accounts (yours and clanmates', with permission) for levels.
+
+- Planted traps: 20 hand-written false claims with valid fact IDs but wrong conclusions (like "Inferno at 20,20, so north is safe"), to test the claim-to-evidence check directly.
+
+### Test 1 · False-claim (hallucination) rate
+
+| Item | Definition | 
+| Unit | One atomic claim in the final answer shown to the player. | 
+| False claim | Contradicts the frozen ground truth: wrong count, wrong level, wrong position, wrong rule, or a hidden thing stated as certain. | 
+| Who labels | Two teammates label each claim separately against the ground truth; report how often they agree; settle disagreements together. | 
+| Systems | A: ordinary AI (same model, same inputs, free text). B: Proofstrike MVP. | 
+| Report | False claims per 100 shown claims for A and B, with a bootstrap 90% interval; also how many useful claims B rejected wrongly (over-strictness). | 
+
+### Test 2 · Ablation: does each part earn its place?
+
+| Variant | What is removed | Question it answers | 
+| V0 · single agent | Everything except one model writing the plan | The ordinary-AI baseline. | 
+| V1 · 2 agents | Tactician + Reviewer only (no Critic; Reviewer checks fact IDs only) | The judge's question: why not two? | 
+| V2 · 2 agents + templates | V1 + claim templates and recomputed checks | How much does checking the conclusion add over checking the citation? | 
+| V3 · full MVP (5 roles) | Nothing | The full system. | 
+| V4 · full MVP minus second verifier | The independent model | Does the second verifier catch anything the code misses? | 
+
+Report the same two numbers for every variant: false claims per 100, and correct planted-trap rejections out of 20. If a part adds nothing measurable, say so and simplify. That honesty scores better than an extra agent.
+
+### Test 3 · Detector
+
+Per-class precision and recall on the frozen split, the weakest scenery, and corrections needed per screenshot (plan on page 3.3).
+
+### Stretch tests (only if built)
+
+- Simulator calibration with error bars (page 3.7).
+- Schedule test: war-day hero conflicts and idle builder-hours, solver vs greedy vs ordinary AI.
+
+### The one slide
+
+Four numbers: false claims per 100 (A vs B), planted-trap catch rate, the ablation line, and detector recall on the weakest class. Each with how many items it was measured on.
+Next: All sources →
+Section 7 · References
+
+## All sources
+Everything cited on this page, read on 4 Dec 2026
+
+### Supercell: rules, policies, updates
+
+- Safe and Fair Play policy — third-party software, bots, automation = permanent ban
+- Update to our Fair Play Policy and Next Steps (30 Apr 2024)
+- Fair Play Update: Upcoming Bans (26 Jun 2024)
+- Terms of Service (effective 6 Nov 2024) — §1.1 use limitations
+- Fan Content Policy (updated 27 Sep 2023) — non-commercial guide apps allowed; disclaimer required; no modified assets
+- The Town Hall 17 Update is here (25 Nov 2024) — Hero Hall
+
+### Reports on the hero-upgrade rule (contested)
+
+- SportsDunia: use heroes while upgrading (24 Feb 2026) — describes a bug
+- TalkEsport: Clash of Clans leaks (Mar 2026) — friendly battles only; original post not seen; unverified
+- Blueprint CoC: upgrade heroes without missing wars (28 Aug 2026) — says no
+
+### AI game assistants in the news
+
+- PC Gamer: Microsoft's new Gaming Copilot … potential for hallucinations (20 Sep 2025)
+- Tom's Hardware: Gaming Copilot hits Windows in public beta (20 Sep 2025)
+- UC Strategies: Microsoft's AI gaming coach adoption (26 Mar 2026) — opinion; no usage data
+
+### Research papers
+
+- Cemri et al., Why Do Multi-Agent LLM Systems Fail? (2025)
+- Wynn et al., Talk Isn't Always Cheap: Failure Modes in Multi-Agent Debate (2025)
+- Yao et al., Peacemaker or Troublemaker: How Sycophancy Shapes Multi-Agent Debate (2025)
+- Smit et al., Should we be going MAD? (ICML 2024)
+- Rahmanzadehgervi et al., Vision language models are blind (2024)
+- Zhang et al., VideoGameBench (2025)
+- Li et al., Beyond Scaling: STAR benchmark (2026)
+- Świechowski et al., Reasoning Capabilities of LLMs: Lessons from General Game Playing (2026)
+- Shen et al., SC2Arena and StarEvolve (2025)
+- Kim et al., RTSGameBench (2026)
+- Park et al., Orak (ICLR 2026)
+- Dhuliawala et al., Chain-of-Verification Reduces Hallucination (2023)
+
+### Data, libraries and tools (licences)
+
+- Hugging Face: keremberke/clash-of-clans-object-detection — CC BY 4.0, 125 images, 16 classes
+- Roboflow Universe: find-this-base / clash-of-clans — CC BY 4.0
+- Roboflow Universe: thesis / clash_of_clans — 152 images; licence not shown, check
+- coc.py on PyPI — MIT, v4.0.0
+- coc.py documentation
+- OpenRouter: Free LLM APIs compared (updated 24 Sep 2026) — free-tier limits; change often
+
+### Your own datasets used
+
+- /mnt/project-files/merged/all_datasets_merged_compact.csv and _part1–3.csv (262,429 records): rows cited as partN row_id X.
+
+- drive/Hackathon_2024_2026_Winning_Projects_v5_sheets/All_Winning_Projects.csv: rows cited as v5 rN.
+
+- knowledge-base/Personal_Innovation_Profile.html, How_Winners_Build.html.
+
+- model/predict.py (v5 and master models).
+
+Required disclaimer for anything shown publicly: "This material is unofficial and is not endorsed by Supercell."
+Next: Version history →
+Section 7 · References
+
+## Version history
+What changed and why
+
+| Version | Date | Changes | 
+| v2 | 4 Dec 2026 | 
+- Split into a hard MVP core (Scout, Tactician, Critic, Chief Reviewer, Proof Ledger) and a labelled stretch tier X1–X5; build order rewritten by dependency (6.1).
+- New page 3.6: claim-to-evidence check (claim templates with recomputed conclusions, a second independent verifier, fact values beside each claim) and what it still can't guarantee.
+- Simulator renamed approximate simulator; calibration plan with error bars and a rule for when it may rank plans (3.7); MVP uses only a limited path check.
+- Detector plan: about 12 classes, split by base, two labellers, thresholds 0.75 / 0.40, count check and one-tap correction (3.3).
+- Callouts described as a precomputed script, not adaptive; economy planner shows input confidence and stays a draft until confirmed.
+- Hash-chain wording fixed: proves the record wasn't changed afterwards, not that facts are accurate.
+- New pages: two-system demo (5.2), the 10 judge questions answered (6.5), proof plan with hallucination test and ablation (6.6); new weak points W13b, W20b–d. | 
+| v1 | 4 Dec 2026 | First 7-section page. | 
+

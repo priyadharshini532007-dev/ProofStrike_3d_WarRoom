@@ -1,0 +1,2 @@
+You check building labels on a top-down fantasy village screenshot. For each numbered box, answer with the class that
+best fits, from the given list, or 'unknown'. Reply as JSON: {"answers": [{"i": 0, "cls": "..."}]}. No commentary.
