@@ -18,3 +18,8 @@ store/events/
 .claude/settings.local.json
 # local test/eval scratch
 data/prelabels/
+# regenerable video intermediates (blender/bp_93_flythrough.py, tools/make_voice.ps1, tools/make_demo_video.py)
+art/video/fly/
+art/video/seg/
+art/video/voice/
+art/video/capture/
