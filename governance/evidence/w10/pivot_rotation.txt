@@ -1,0 +1,9 @@
+Pivot rotation test (90 deg about world Z through each object's origin)
+PASS rule: the pivot (object origin) lies within 0.01 m, in plan, of the axis it must spin about.
+bbox drift is reported for information (non-zero for the tilted Scout dish by design).
+
+PS_ST_SCOUT_Head               pivot=(-7.641,-10.517,2.800) axis=PS_ST_SCOUT_Body axis error=0.0000 m  bbox drift after 90deg=0.1137 m
+PS_FX_ScannerRing              pivot=(0.000,0.000,1.900) axis=centre axis error=0.0000 m  bbox drift after 90deg=0.0000 m
+PS_ST_REVIEWER_EvidenceRing    pivot=(12.364,4.017,2.550) axis=self_bbox axis error=0.0000 m  bbox drift after 90deg=0.0000 m
+
+worst axis error 0.0000 m, limit 0.01 m -> PASS
