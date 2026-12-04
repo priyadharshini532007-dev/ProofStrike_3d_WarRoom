@@ -20,6 +20,7 @@ import { AGENTS } from "../events/types";
 import { claimShown, visibleClaims, type WarRoomState } from "../state/warroom";
 import { AGENT_COLOR, CONFIRM_COLOR, OBJECTION_COLOR, VERDICT_COLOR } from "./colors";
 import { GRID_TOP_Y, T, TILES, tileToWorld } from "./grid";
+import { useReducedMotion } from "../ui/useReducedMotion";
 
 const GLB = {
   env: "/glb/proofstrike_environment.glb",
@@ -185,6 +186,7 @@ function Scene({ state, selected, focus, spotlight, quality, onPickAgent, onEnte
 
   // camera tour: fly to the station the backend says is working (or the one the user picked); back to the overview
   // when nothing is in focus. Only `focus` changes move the camera - no timers, no scripted sequence.
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
     const c = controls.current;
     if (!c || !home.current) return;
@@ -198,10 +200,10 @@ function Scene({ state, selected, focus, spotlight, quality, onPickAgent, onEnte
       ({ pos, target } = home.current);
     }
     gsap.killTweensOf([camera.position, c.target]);
-    const dur = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1.6;   // honour the OS "reduce motion" setting
+    const dur = reducedMotion ? 0 : 1.6;   // honour the OS "reduce motion" setting
     gsap.to(camera.position, { x: pos.x, y: pos.y, z: pos.z, duration: dur, ease: "power2.inOut", onUpdate: () => c.update() });
     gsap.to(c.target, { x: target.x, y: target.y, z: target.z, duration: dur, ease: "power2.inOut" });
-  }, [focus, anchors, camera]);
+  }, [focus, anchors, camera, reducedMotion]);
 
   // island click: highlight on hover, then a camera dive straight down into the island before entering the game.
   // The camera is put back to the overview afterwards (the room is hidden by then), so the cover looks the same on return.

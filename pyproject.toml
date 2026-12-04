@@ -1,17 +1,4 @@
-[tool.ruff]
-line-length = 100
-target-version = "py311"
-extend-exclude = ["data", "models", "art", "blender"]
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "S"]
-ignore = ["S101"]  # asserts are fine in tests
-
-[tool.ruff.lint.per-file-ignores]
-"tests_py/*" = ["S"]
-"tools/*" = ["S"]
-"eval/*" = ["S"]
-
+# pyproject.toml - pytest settings. Lint settings live in ruff.toml.
 [tool.pytest.ini_options]
 testpaths = ["tests_py"]
 addopts = "-q"

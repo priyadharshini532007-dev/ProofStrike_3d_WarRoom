@@ -1,6 +1,0 @@
-.env
-.git
-node_modules
-data
-__pycache__
-*.pt

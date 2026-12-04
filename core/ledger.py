@@ -210,7 +210,7 @@ class Ledger:
                 if key not in ("started_at", "finished_at", "mode", "input_hash", "rules_version", "status",
                                "receipt_hash", "error"):
                     raise LedgerError(f"unknown run field {key}")
-                self.db.execute(f"UPDATE runs SET {key}=? WHERE run_id=?", (value, run_id))
+                self.db.execute(f"UPDATE runs SET {key}=? WHERE run_id=?", (value, run_id))  # noqa: S608 - key checked against the allow-list above
             self.db.commit()
 
     def store_event(self, envelope: dict) -> None:

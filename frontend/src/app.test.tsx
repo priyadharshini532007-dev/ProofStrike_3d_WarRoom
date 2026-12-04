@@ -104,13 +104,13 @@ describe("App", () => {
     location.hash = `#/run/${RUN_ID}`;
     render(<App />);
     expect(FakeES.last.url).toContain(RUN_ID);
-    expect(screen.getByText(/waiting for the first backend event/)).toBeTruthy();
+    expect(screen.getAllByText(/waiting for the first backend event/)).toHaveLength(2); // on screen and in the live region
     await act(async () => { FakeES.last.handlers.open({}); });
     await act(async () => { for (const e of EVENTS.slice(0, 4)) FakeES.last.handlers.ps({ data: JSON.stringify(e) }); });
-    expect(screen.getByText(/every update is a real backend event/)).toBeTruthy();
+    expect(screen.getAllByText(/every update is a real backend event/)).toHaveLength(2); // on screen and in the live region
     await act(async () => { for (const e of EVENTS.slice(4)) FakeES.last.handlers.ps({ data: JSON.stringify(e) }); });
     expect(screen.getByText("Report")).toBeTruthy();
-    expect(screen.getByText(/Review sealed/)).toBeTruthy();
+    expect(screen.getAllByText(/Review sealed/)).toHaveLength(2); // on screen and in the live region
     const cards = document.querySelectorAll(".agentcards button, .acard");
     if (cards[0]) { fireEvent.click(cards[0]); fireEvent.click(cards[0]); }
     fireEvent.click(screen.getByText("← Back to the war room"));
@@ -127,7 +127,7 @@ describe("App", () => {
       FakeES.last.handlers.ps({ data: JSON.stringify(started) });
       FakeES.last.handlers.ps({ data: JSON.stringify(err) });
     });
-    expect(screen.getByText(/Run stopped: NeedTwoTap/)).toBeTruthy();
+    expect(screen.getAllByText(/Run stopped: NeedTwoTap/)).toHaveLength(2); // on screen and in the live region
     fireEvent.click(screen.getByText("Go back and tap the grid corners"));
     expect(document.querySelector(".runpage")).toBeNull();
   });

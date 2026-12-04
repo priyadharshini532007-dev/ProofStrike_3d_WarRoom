@@ -20,7 +20,7 @@ class RunIds:
         self._lock = threading.Lock()
         if ledger is not None:
             for p, table in self.TABLE.items():
-                rows = ledger.db.execute(f"SELECT id FROM {table} WHERE id LIKE ?", (p + "-%",)).fetchall()
+                rows = ledger.db.execute(f"SELECT id FROM {table} WHERE id LIKE ?", (p + "-%",)).fetchall()  # noqa: S608 - table from the fixed TABLE map
                 self._n[p] = max([int(r[0].split("-")[1]) for r in rows] + [0])
 
     def next(self, prefix: str) -> str:

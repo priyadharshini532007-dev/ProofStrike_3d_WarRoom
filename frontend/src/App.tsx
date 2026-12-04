@@ -32,6 +32,9 @@ import type { AgentKey } from "./events/types";
 import { useUi } from "./state/ui";
 import { AGENT_COLOR } from "./three/colors";
 import { Notice } from "./ui/a11y";
+import FactsTable from "./ui/FactsTable";
+import LiveStatus from "./ui/LiveStatus";
+import SkipLink from "./ui/SkipLink";
 
 const WarRoom = lazy(() => import("./three/WarRoom"));
 const GamePage = lazy(() => import("./game/GamePage"));
@@ -204,6 +207,12 @@ export default function App() {
   // run page: the agent shown is the one you clicked, else the one the backend says is working, else the last one
   const shownAgent = inspect ?? state.focus ?? state.visited.at(-1) ?? null;
 
+  const runStatus =
+    state.run.status === "idle" ? "Upload accepted · waiting for the first backend event…"
+      : running ? `${state.focus ? ROLES[state.focus].name : "Agents"} working · every update is a real backend event`
+        : state.run.status === "finished" ? `Review sealed${state.run.durationMs ? ` in ${(state.run.durationMs / 1000).toFixed(1)} s` : ""}`
+          : `Run stopped: ${state.run.error?.message}`;
+
   const badge =
     state.source.kind === "live" ? <span className="srcbadge live">LIVE{state.runId ? ` · ${state.runId}` : ""}</span>
       : state.source.kind === "replay" ? <span className="srcbadge replay">{state.source.label}</span>
@@ -216,6 +225,7 @@ export default function App() {
   const cover = (
     <>
       <div className={`cover${pickedRole ? " focused" : ""}`} style={onRun || onGame || onPage ? { display: "none" } : undefined}>
+        <SkipLink targetId="upload" />
         {mode2d ? (
           <div className="cover-2d">
             <p className="hint">2D view: {mode2d}. <button onClick={() => setMode2d(null)}>Try 3D again</button></p>
@@ -246,6 +256,7 @@ export default function App() {
           <div className="cover-note">3D running slowly. <button onClick={() => { setQuality("low"); setLowFps(false); }}>Lower quality</button></div>
         )}
         {toast && <Notice className="cover-note" tone="bad" onClose={() => setToast(null)}>{toast}</Notice>}
+        <div id="upload" tabIndex={-1} className="upload-anchor" />
         <Dock onStarted={(id, url) => followLive(id, url || null)} onOpenRun={(id) => followLive(id, null)} busy={busy} health={health} needTaps={needTaps}
           replays={replays} onReplay={playReplay} />
         <footer className="cover-foot">{DISCLAIMER}</footer>
@@ -278,17 +289,15 @@ export default function App() {
     <>
     {cover}
     <div className="runpage">
+      <SkipLink targetId="main" />
+      {/* the status line, read out by screen readers each time the agent on stage or the run state changes */}
+      <LiveStatus message={runStatus} />
       <header>
         <button className="back" onClick={() => goHome()}>← Back to the war room</button>
         <div className="brand"><b>PROOFSTRIKE</b> <span>No call reaches you unproven.</span></div>
         {badge}
         <div className="hdr-right">
-          <span className="runstatus">
-            {state.run.status === "idle" && "Upload accepted · waiting for the first backend event…"}
-            {running && `${state.focus ? ROLES[state.focus].name : "Agents"} working · every update is a real backend event`}
-            {state.run.status === "finished" && `Review sealed${state.run.durationMs ? ` in ${(state.run.durationMs / 1000).toFixed(1)} s` : ""}`}
-            {state.run.status === "error" && `Run stopped: ${state.run.error?.message}`}
-          </span>
+          <span className="runstatus">{runStatus}</span>
         </div>
       </header>
       <ConnectionBanner state={state} />
@@ -301,7 +310,7 @@ export default function App() {
 
       <AgentCards state={state} active={shownAgent} onPick={(a) => setInspect(inspect === a ? null : a)} />
 
-      <section className="run-main">
+      <section className="run-main" id="main" tabIndex={-1}>
         <div className="run-agent">
           {shownAgent ? (
             <AgentHolo agent={shownAgent} state={state} imgUrl={imgUrl} revisiting={!!inspect} onClose={() => setInspect(null)} />
@@ -324,6 +333,7 @@ export default function App() {
             <ReceiptPanel state={state} replayLedger={replayLedger} live={isLive} />
             <ApprovalPanel state={state} live={isLive} onError={setToast} />
             <TwoSystemPanel state={state} live={isLive} recorded={recordedBaseline} />
+            <div className="panel facts"><h3>Facts (text view)</h3><FactsTable facts={Object.values(state.facts)} /></div>
           </div>
         </section>
       )}

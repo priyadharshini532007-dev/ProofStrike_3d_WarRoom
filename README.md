@@ -61,8 +61,12 @@ so the estimator learns. Other pages:
   those files: the offline training scripts `vision/train.py` and `vision/prelabel.py`, the two WebGL scenes
   (`src/three/WarRoom.tsx`, `src/game/GameScene.tsx`: a test runner has no GPU, they are checked in the browser), and
   the bootstrap shims `src/main.tsx` and `src/game/planWorker.ts`.
-- CI: `.github/workflows/ci.yml` runs lint, type-check, tests with coverage, build and `npm audit` on every push
-- Security: see `SECURITY.md`
+- CI: `.github/workflows/ci.yml` runs lint, type-check, tests with coverage, build, `pip-audit` and `npm audit` on
+  every push; Dependabot (`.github/dependabot.yml`) proposes dependency updates weekly
+- All checks with timings into `docs/RESULTS.md`: `python tools/run_all_checks.py` (writes only real command output)
+- Pre-commit hooks: `pip install pre-commit && pre-commit install` (ruff, YAML, whitespace, private-key check)
+- Docker (backend API): see the build and run lines at the top of `Dockerfile`
+- Security: see `SECURITY.md`; contributing: `CONTRIBUTING.md`; detector gap: `docs/engineering/DETECTOR_PLAN.md`
 - Game engine for the backend: `npm --prefix frontend run build:engine` (bundles `frontend/src/game/sim.ts` to `sim/engine.mjs`; needs Node)
 - Rules Pack: `python -m rules.load_rules`
 - Planted false claims: `python eval/planted_test.py`
@@ -78,6 +82,17 @@ so the estimator learns. Other pages:
 - 3D build: `blender -b --factory-startup -P blender/run_all.py -- --stage w9`
 - GLB checks: `node tools/glb_check.mjs`
 
+## Quality at a glance
+
+| Area | Where to look |
+|---|---|
+| Code quality | Layered layout, typed claims, claim templates, event and scene contracts, ruff + ESLint, requirements traceability in `governance/` |
+| Security | [SECURITY.md](SECURITY.md): headers, rate limits, bounded uploads, signed sessions, secrets and read-only scan in CI, dependency audits, hash-chained ledger, cross-provider review |
+| Efficiency | Small YOLO11n detector, Server-Sent Events for the live run, persistent game-engine process, lazily loaded 3D |
+| Testing | `tests_py/` and `frontend` tests, 98 % line-coverage gate on both, planted false claims, ablation, detector evaluation, CI on every push |
+| Accessibility | [ACCESSIBILITY.md](ACCESSIBILITY.md): 2D mode, keyboard use, skip links, screen-reader announcements, reduced motion |
+| Problem alignment | Every statement is a typed claim citing facts; code strikes claims that do not follow |
+
 ## Layout
 
 `core/` schemas, ledger, templates, gate, receipt · `agents/` the five agents, loop, LLM routing, prompts ·
@@ -89,7 +104,7 @@ requirements register and traceability.
 ## Accessibility
 
 Every page works with the keyboard: visible focus, labelled controls, dialogs that trap focus and close on Escape,
-tabs with arrow keys. The agents can be opened from buttons as well as the 3D stations. The world maps take arrow
+tabs with arrow keys, skip links to the main content. The report has a text table of every fact. The agents can be opened from buttons as well as the 3D stations. The world maps take arrow
 keys and Enter and have a text building list; live updates are announced to screen readers. Animations and camera
 flights respect the system "reduce motion" setting. `eslint-plugin-jsx-a11y` runs in CI.
 

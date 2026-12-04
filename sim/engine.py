@@ -71,7 +71,7 @@ def _parse(op: str, text: str, err: str = "") -> dict:
 
 def _oneshot(op: str, timeout: float, args: dict) -> dict:
     try:
-        p = subprocess.run([_node(), str(BUNDLE)], input=json.dumps({"op": op, **args}), capture_output=True,
+        p = subprocess.run([_node(), str(BUNDLE)], input=json.dumps({"op": op, **args}), capture_output=True,  # noqa: S603 - fixed node + bundled script, no shell
                            text=True, encoding="utf-8", timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         raise EngineError(f"engine op {op} took longer than {timeout:.0f} s") from exc
@@ -84,7 +84,7 @@ def call(op: str, timeout: float = 120.0, **args) -> dict:
     global _proc
     with _lock:
         if _proc is None or _proc.poll() is not None:
-            _proc = subprocess.Popen([_node(), str(BUNDLE), "--serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            _proc = subprocess.Popen([_node(), str(BUNDLE), "--serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,  # noqa: S603 - fixed node + bundled script, no shell
                                      stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1)
         proc = _proc
         reply: list[str] = []

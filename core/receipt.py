@@ -26,7 +26,7 @@ def receipt_hash(run_id: str, fact_hashes: list[str], verdict_hashes: list[str],
 
 
 def _latest_hash(ledger: Ledger, table: str, ident: str) -> str:
-    row = ledger.db.execute(f"SELECT hash FROM {table} WHERE id=?", (ident,)).fetchone()
+    row = ledger.db.execute(f"SELECT hash FROM {table} WHERE id=?", (ident,)).fetchone()  # noqa: S608 - table is "facts" or "verdicts" (callers below)
     if row is None:
         raise KeyError(f"{ident} is not in the ledger ({table})")
     return row["hash"]
