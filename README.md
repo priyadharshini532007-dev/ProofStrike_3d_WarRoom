@@ -82,6 +82,20 @@ so the estimator learns. Other pages:
 - 3D build: `blender -b --factory-startup -P blender/run_all.py -- --stage w9`
 - GLB checks: `node tools/glb_check.mjs`
 
+## Village time, raid callouts and live input
+
+- **Village planner** (`#/village`): the Upgrade & Economy agent (BUILDER) schedules builders, the Laboratory and hero
+  upgrades from the timers you type (as the game shows them). It flags an idle Laboratory and builders finishing within
+  3 h, and keeps every hero home for the clan's war days. With a clan tag it reads them from the official API: the
+  current war, or every Clan War League round. SENTINEL re-checks every hard rule on its own, and the plan is
+  sealed in the Proof Ledger. It is shown next to a naive plan that ignores wars. The scheduler is a deterministic greedy
+  list scheduler, not a constraint solver. Hero levels can be loaded from the official API.
+- **Live raid callouts** (run report): a script precomputed from the *verified* plan. Accepted risk warnings come
+  first, then every timed step with the real Clash of Clans units that fill the same role and your own levels. It is
+  spoken with Web Speech after you tap Go, with +5 s / Skip / Stop. Tournament mode turns it off. It is not real-time coaching.
+- **Live screen input** (upload dock): share your game window through the browser's own prompt, then grab frames as
+  PNG screenshots that are analysed like uploads. Read-only: nothing is sent to the game.
+
 ## Quality at a glance
 
 | Area | Where to look |
@@ -118,6 +132,10 @@ flights respect the system "reduce motion" setting. `eslint-plugin-jsx-a11y` run
   trigger radius, heroes in CWL while upgrading) use the cautious side and are labelled.
 - Without an independent second model (`VERIFIER_API_KEY`, or a second local model) model-written claims stay
   disputed; they are never accepted on one model's word.
+- The attack is planned in Proofstrike's own game model. Real units are named by role (`agents/roles.py`), with no claim
+  of equal stats.
+- Builder and Laboratory timers are typed in. Reading them from screenshots (OCR) is not built.
+- The village planner does not model storage caps, and does not relax soft rules when a plan is infeasible.
 - The detector is trained on 125 public screenshots of Town Hall 13 bases. That set does not label Archer Towers or
   Walls, so the detector cannot find them yet; they must be added by tapping or typed in.
 

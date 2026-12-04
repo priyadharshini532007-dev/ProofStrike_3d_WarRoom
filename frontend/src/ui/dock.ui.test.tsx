@@ -137,4 +137,35 @@ describe("Dock", () => {
     expect(onReplay).toHaveBeenCalledWith("r1.json");
     fireEvent.change(document.querySelector(".replaysel")!, { target: { value: "" } });
   });
+  it("live stream: shares the screen, grabs a frame as a PNG upload, stops; refusals are shown", async () => {
+    const stop = vi.fn();
+    let ended: () => void = () => {};
+    const track = { stop, addEventListener: (_: string, f: () => void) => { ended = f; } };
+    const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+    const gdm = vi.fn().mockRejectedValueOnce(new Error("Permission denied")).mockResolvedValue(stream);
+    Object.defineProperty(navigator, "mediaDevices", { value: { getDisplayMedia: gdm }, configurable: true });
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const vw = vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValueOnce(0).mockReturnValue(640);
+    vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(360);
+    const ctx = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    const blob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (cb: BlobCallback) { cb(new Blob(["x"], { type: "image/png" })); });
+    setup();
+    fireEvent.click(screen.getByText("LIVE: SHARE SCREEN"));
+    await act(() => tick(5));
+    expect(screen.getByText(/Screen sharing did not start: Permission denied/)).toBeTruthy();
+    fireEvent.click(screen.getByText("LIVE: SHARE SCREEN"));
+    await act(() => tick(5));
+    expect(gdm).toHaveBeenLastCalledWith({ video: true, audio: false });
+    fireEvent.click(screen.getByText("GRAB FRAME"));
+    expect(screen.getByText(/no frame yet/)).toBeTruthy();
+    fireEvent.click(screen.getByText("GRAB FRAME"));
+    expect(screen.getByText(/live-frame-.*\.png/)).toBeTruthy();
+    fireEvent.click(screen.getByText("STOP SHARING"));
+    expect(stop).toHaveBeenCalled();
+    fireEvent.click(screen.getByText("LIVE: SHARE SCREEN"));
+    await act(() => tick(5));
+    act(() => ended());                                  // the browser's own "stop sharing" bar
+    expect(screen.getByText("LIVE: SHARE SCREEN")).toBeTruthy();
+    for (const m of [play, vw, ctx, blob]) m.mockRestore();
+  });
 });

@@ -118,6 +118,8 @@ def trace(facts: dict, rules, start, target_id: str) -> Trace:
     model = model or {"walls_block": True, "diagonal": True, "wall_break_cost": 6}
     blocked, walls, _ = occupancy(facts)
     target = facts[target_id]
+    if not (target.get("detection") or {}).get("tile"):
+        return Trace([], math.inf)        # the target has no tile on the grid (typed or account fact): nothing to trace
     path, cost = astar(start, goal_tiles(target, blocked), blocked, walls, float(model["wall_break_cost"]),
                        model.get("diagonal", True))
     if path is None:

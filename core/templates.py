@@ -109,7 +109,7 @@ def zone_of(tile, size) -> str:
 
 
 def buildings(facts: dict) -> list[dict]:
-    return [f for f in facts.values() if f["id"].startswith("B-") and f.get("detection")]
+    return [f for f in facts.values() if f["id"].startswith("B-") and (f.get("detection") or {}).get("tile")]
 
 
 def defence_ring(f: dict, rules):

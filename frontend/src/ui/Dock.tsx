@@ -9,6 +9,9 @@
  * and accepted by the backend. From then on the phase comes from backend events only (src/state/ui.ts phaseOf).
  * A video is analysed by the backend on its sharpest sampled frame (vision/video.py); which frame is written to the
  * Proof Ledger and shown here once the backend returns it.
+ * Live stream: "Share screen" uses the browser's own screen-share prompt (getDisplayMedia); "Grab frame" turns the
+ * current frame of the shared window into a PNG screenshot and queues it like any upload. Read-only: it only sees
+ * what the player chose to share, and sends nothing to the game.
  */
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -69,6 +72,43 @@ export function Dock({ onStarted, onOpenRun, busy, health, needTaps, replays = [
   const [historyErr, setHistoryErr] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [sharing, setSharing] = useState(false);
+
+  const share = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const v = document.createElement("video");
+      v.muted = true;
+      v.srcObject = stream;
+      await v.play();
+      streamRef.current = stream;
+      videoRef.current = v;
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => stopShare());
+      setSharing(true);
+    } catch (e) {
+      setErrs([`Screen sharing did not start: ${(e as Error).message}`]);
+    }
+  };
+  const stopShare = () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    videoRef.current = null;
+    setSharing(false);
+  };
+  useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
+  const grab = () => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return setErrs(["The shared screen has no frame yet: try again in a moment."]);
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext("2d")!.drawImage(v, 0, 0);
+    c.toBlob((b) => {
+      if (b) add([new File([b], `live-frame-${new Date().toISOString().replace(/[:.]/g, "-")}.png`, { type: "image/png" })]);
+    }, "image/png");
+  };
   // the one file corner taps apply to: the only file, or the only one queued (e.g. a failed file sent again)
   const queuedItems = items.filter((x) => x.status === "queued");
   const single = queuedItems.length === 1 ? queuedItems[0] : items.length === 1 ? items[0] : null;
@@ -80,7 +120,7 @@ export function Dock({ onStarted, onOpenRun, busy, health, needTaps, replays = [
   }, []);
   useEffect(() => { if (dockOpen) loadHistory(); }, [dockOpen, loadHistory]);
 
-  const add = (list: FileList | null) => {
+  const add = (list: FileList | File[] | null) => {
     if (!list || sending) return;
     const bad: string[] = [];
     const ok: Item[] = [];
@@ -258,6 +298,12 @@ export function Dock({ onStarted, onOpenRun, busy, health, needTaps, replays = [
                   <input type="file" accept={ACCEPT} multiple disabled={sending} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
                   + {items.length ? "ADD FILES" : "SELECT GAMEPLAY FILES"}
                 </label>
+                {!sharing
+                  ? <button className="ghost" onClick={() => void share()} disabled={sending} title="Share your game window (browser prompt), then grab frames from it">LIVE: SHARE SCREEN</button>
+                  : <>
+                    <button className="ghost" onClick={grab} disabled={sending}>GRAB FRAME</button>
+                    <button className="ghost" onClick={stopShare}>STOP SHARING</button>
+                  </>}
                 {queued > 0 && !profile && (
                   <button className="launch" onClick={() => setDialog(true)} title="Analyses are saved under a local profile">CHOOSE A PROFILE TO ANALYSE</button>
                 )}

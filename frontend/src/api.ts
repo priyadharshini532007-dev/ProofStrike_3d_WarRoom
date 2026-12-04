@@ -67,6 +67,25 @@ export interface KbCoverage { built: boolean; sourced: number; unknown: number; 
 export interface KbLookup { subject: string; aspect: string; rule: string | null; status: string; value: unknown; unit: string | null; rule_id: string | null; min?: number;
   sources: { url: string; read: string | null; says: string }[]; manual_refs: { id: string; title: string }[]; model: { name: string; range: number | null; targets: string | null; size: number; note: string } | null; reason?: string; note?: string }
 
+export interface UpgradeIn { name: string; kind: "building" | "hero" | "lab"; hours: number; priority: number; cost?: { res: "gold" | "elixir" | "dark"; amount: number } | null }
+export interface WarWindow { label: string; start_h: number; end_h: number }
+export interface VillageReq { builders: number[]; lab_h: number; resources: Partial<Record<"gold" | "elixir" | "dark", number>>; wars: WarWindow[]; upgrades: UpgradeIn[]; clan_tag?: string | null }
+export interface PlanRow { id: string; name: string; kind: string; worker: string; start_h: number; end_h: number; hours: number; priority: number;
+  cost: UpgradeIn["cost"]; why: string[]; affordable: boolean | null; short?: { res: string; amount: number } }
+export interface PlanMetrics { finish_h: number; idle_builder_hours: number; lab_idle_hours: number; hero_war_conflicts: number; items: number; unaffordable_now: number }
+export interface VillagePlan {
+  plan: PlanRow[]; alerts: string[]; verification: { result: "approved" | "rejected"; checks: { rule: string; ok: boolean; detail: string }[] };
+  metrics: PlanMetrics; baseline: { name: string; metrics: PlanMetrics; hero_war_conflicts: number };
+  messages: { from: string; to: string; kind: string; text: string }[]; note: string; wars: WarWindow[]; war_source: string | null;
+  planned_at: string; ledger_seq: number; ledger_hash: string;
+}
+export interface Callout { at: number; kind: "warning" | "step"; text: string; claim_id?: string; unit?: string; role?: string; real_units?: string[]; yours?: Record<string, number> }
+export interface CalloutScript {
+  run_id: string; side: string; style: string; label: string; role_note: string; callouts: Callout[];
+  army: { unit: string; role: string; real_units: string[]; yours: Record<string, number>; group: string; count: number }[];
+}
+export interface AccountFact { kind: string; subject: string; value: unknown; source: string }
+
 const post = (url: string, body?: unknown) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 
@@ -98,6 +117,10 @@ export const api = {
   agent: (key: string) =>
     fetch("/api/agents").then((r) => j<{ runs: number; generated_at: string; agents: Record<string, Omit<AgentProfileData, "runs" | "generated_at">> }>(r))
       .then((all) => ({ ...all.agents[key], runs: all.runs, generated_at: all.generated_at }) as AgentProfileData),
+  // ---- village time: the Upgrade & Economy agent (agents/economy.py) and live raid callouts
+  villagePlan: (body: VillageReq) => post("/api/village/plan", body).then((r) => j<VillagePlan>(r)),
+  callouts: (runId: string) => fetch(`/api/runs/${runId}/callouts`).then((r) => j<CalloutScript>(r)),
+  account: (tag: string) => post("/api/account", { tag }).then((r) => j<{ mode: string; facts: AccountFact[] }>(r)),
   health: () => fetch("/api/health").then((r) => j<Health>(r)),
   about: () => fetch("/api/about").then((r) => j<{ disclaimer: string; limits: string[]; proof_wording: string }>(r)),
   rules: () => fetch("/api/rules").then((r) => j<RulesInfo>(r)),

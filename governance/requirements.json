@@ -2491,12 +2491,13 @@
         "REQ-RULE-002",
         "REQ-SRC-003"
       ],
-      "status": "not_started",
-      "backend": "plan/solver.py, agents/economy.py",
-      "frontend": "Economy station",
-      "contract": "economy.* events (to add to schema when built)",
-      "test": "tests_py/test_solver.py",
-      "evidence": null
+      "status": "implemented",
+      "backend": "agents/economy.py, app/village_api.py",
+      "frontend": "ui/VillagePage.tsx",
+      "contract": "ledger kind 'plan', ref village:<profile>",
+      "test": "tests_py/test_village_callouts.py",
+      "evidence": null,
+      "notes": "Built with a deterministic greedy list scheduler with gap filling, not OR-Tools CP-SAT (the package is not installed; not approved to download). Hard rules: one job per builder/Lab, no start before a worker is free, heroes home for every war window. War windows from the official API (current war and every CWL round). SENTINEL re-verifies independently. Storage caps and soft-rule relaxation are NOT built."
     },
     {
       "id": "REQ-X2-003",
@@ -2508,12 +2509,13 @@
       "deps": [
         "REQ-X2-002"
       ],
-      "status": "not_started",
-      "backend": "plan/greedy.py, eval/schedule_test.py",
+      "status": "in_progress",
+      "backend": "agents/economy.py (baseline)",
       "frontend": "-",
       "contract": "eval/results/schedule.json",
-      "test": "results file",
-      "evidence": null
+      "test": "tests_py/test_village_callouts.py",
+      "evidence": null,
+      "notes": "A naive baseline (priority order, ignores wars) is computed per plan and shown side by side. The 50-village scripted test and the chatbot comparison are NOT built."
     },
     {
       "id": "REQ-X2-004",
@@ -2525,12 +2527,13 @@
       "deps": [
         "REQ-X2-002"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "-",
-      "frontend": "ui/Schedule.tsx",
+      "frontend": "ui/VillagePage.tsx",
       "contract": "-",
-      "test": "component test",
-      "evidence": null
+      "test": "ui/village.callouts.test.tsx",
+      "evidence": null,
+      "notes": "Day-by-day tables, a 'why' per row, SENTINEL's rule checks, naive comparison, agent messages, ledger hash. Inputs are typed by the player or read from the official API; nothing estimated."
     },
     {
       "id": "REQ-X2-005",
@@ -2560,12 +2563,13 @@
       "deps": [
         "REQ-REV-003"
       ],
-      "status": "not_started",
-      "backend": "-",
+      "status": "implemented",
+      "backend": "app/strategy_api.py GET /api/runs/{id}/callouts",
       "frontend": "ui/LiveCallouts.tsx",
       "contract": "-",
-      "test": "component test",
-      "evidence": null
+      "test": "tests_py/test_village_callouts.py, ui/village.callouts.test.tsx",
+      "evidence": null,
+      "notes": "Accepted risk warnings first, then each timed step with its real-game role analogue (agents/roles.py) and the player's own unit levels. Shown on the run page, not on a separate second screen."
     },
     {
       "id": "REQ-X3-002",
@@ -2577,11 +2581,11 @@
       "deps": [
         "REQ-X3-001"
       ],
-      "status": "not_started",
+      "status": "implemented",
       "backend": "-",
-      "frontend": "ui/Settings",
+      "frontend": "ui/LiveCallouts.tsx (checkbox, saved in localStorage)",
       "contract": "-",
-      "test": "component test",
+      "test": "ui/village.callouts.test.tsx",
       "evidence": null
     },
     {

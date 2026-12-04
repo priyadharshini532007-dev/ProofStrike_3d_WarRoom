@@ -26,7 +26,7 @@ Routes
   POST /api/runs/{id}/approval           {decision: approved|rejected, note?} the person's final call on a finished,
                                          reviewed plan; written to the ledger first, then a human.approval event
   GET  /prep  /verify                    guide routes: latest run summary / verify result
-  GET  /village  /live                   stretch X2 / X3: 501 NOT BUILT (honest, never faked)
+  GET  /village  /live                   pointers to the village planner and the raid callouts (X2 / X3)
 Nothing here sends input to the game, reads its memory, or asks for a game login (REQ-SAFE-001).
 """
 from __future__ import annotations
@@ -38,7 +38,6 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from agents.llm import LLM
@@ -50,6 +49,7 @@ from app.kb_api import make_router as make_kb_router
 from app.profiles import make_router as make_profiles_router
 from app.security import MAX_SCREENSHOT, MAX_VIDEO, RateLimit, SecurityHeaders, is_image, read_bounded
 from app.strategy_api import make_router as make_strategy_router
+from app.village_api import make_router as make_village_router
 from core.ledger import PROOF_WORDING, Ledger
 from core.receipt import verify_receipt
 from eval.baseline_chatbot import baseline as run_baseline
@@ -109,6 +109,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
     profiles_router, require_profile = make_profiles_router(ledger, Path(store_dir or ROOT / "store"))
     app.include_router(profiles_router, prefix="/api")
     app.include_router(make_strategy_router(ledger, bus, require_profile), prefix="/api")
+    app.include_router(make_village_router(ledger, require_profile), prefix="/api")
 
     @app.get("/api/health")
     def health():
@@ -334,11 +335,13 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
 
     @app.get("/village")
     def village():
-        return JSONResponse({"status": "NOT BUILT", "stretch": "X2 Upgrade & Economy (REQ-X2-*)"}, status_code=501)
+        return {"status": "built", "ui": "/#/village", "api": "POST /api/village/plan",
+                "note": "Upgrade & Economy agent; SENTINEL verifies; sealed in the Proof Ledger. Timer OCR is not built: type the timers."}
 
     @app.get("/live")
     def live():
-        return JSONResponse({"status": "NOT BUILT", "stretch": "X3 callout script (REQ-X3-*)"}, status_code=501)
+        return {"status": "built", "api": "GET /api/runs/{run_id}/callouts",
+                "note": "Precomputed from the verified plan, spoken on a timer; not real-time vision coaching."}
 
     return app
 

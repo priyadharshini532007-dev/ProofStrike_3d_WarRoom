@@ -8,6 +8,9 @@ POST /api/runs/{id}/outcome {stars, pct}  report the REAL result of the recommen
                                           outcome.recorded event is written to the run (ledger first)
 GET  /api/runs/{id}/explain               why the run recommended what it did: candidates, each agent's opinion,
                                           the debate, verification, simulation, verdict and a calibrated confidence
+GET  /api/runs/{id}/callouts              live raid callouts (REQ-X3-001): a precomputed script from the VERIFIED plan
+                                          only - accepted claims as warnings first, then the timed steps with each
+                                          unit's real-game role and the player's own levels. Not real-time coaching.
 Confidence = the share of all recorded outcomes whose prediction was within 10 points of the actual result
 (empirical calibration of the estimator); null until 5 outcomes exist.
 """
@@ -18,6 +21,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from agents import roles as ROLE
 from agents import strategy as ST
 
 NAMES = {"scout": "ARCHER", "tactician": "GRAND WARDEN", "critic": "GUARDIAN", "reviewer": "SENTINEL", "ledger": "MINER"}
@@ -104,5 +108,31 @@ def make_router(ledger, bus, require_profile) -> APIRouter:
                 "opinion_names": NAMES, "debate": [m for m in msgs if m["kind"] in ("proposal", "challenge", "revision", "approval", "rejection")],
                 "stages": stages, "outcomes": outcomes, "calibration": calibration(est),
                 "note": "Attack numbers come from the Proofstrike game model (original stats), not the real game."}
+
+    @router.get("/runs/{run_id}/callouts")
+    def callouts(run_id: str):
+        if ledger.run(run_id) is None:
+            raise HTTPException(404, "unknown run")
+        evs = ledger.events(run_id)
+        decision = next((e["payload"] for e in reversed(evs) if e["type"] == "strategy.decision"), None)
+        plan = next((b["plan"] for b in reversed(strategy_lines(run_id)) if "plan" in b), None)
+        if not decision or decision["result"] != "approved" or not plan:
+            raise HTTPException(409, "this run has no verified attack plan to call out")
+        verdicts = {e["payload"]["claim_id"]: e["payload"]["result"] for e in evs if e["type"] == "gate.verdict"}
+        warn_templates = ("hidden_risk", "entry_exposure", "path_crosses")
+        warnings = [{"at": 0, "kind": "warning", "text": e["payload"]["text"], "claim_id": e["payload"]["claim_id"]}
+                    for e in evs if e["type"] == "tactician.claim" and e["payload"].get("template") in warn_templates
+                    and verdicts.get(e["payload"]["claim_id"]) == "accepted"]
+        owned = plan.get("owned") or {}
+        steps = []
+        for s in plan["steps"]:
+            unit = s.get("troop") or s.get("spell") or s.get("ability")
+            r = ROLE.describe(unit, owned) if unit else None
+            steps.append({"at": round(s["at"], 1), "kind": "step", "text": s["text"], "unit": unit,
+                          **({"role": r["role"], "real_units": r["real_units"], "yours": r["yours"]} if r else {})})
+        return {"run_id": run_id, "side": decision["side"], "style": decision["style"],
+                "army": ROLE.army_roles(plan["army"], owned), "callouts": warnings + steps,
+                "label": "Precomputed from the verified plan: not real-time coaching. Read-only: nothing is sent to the game.",
+                "role_note": ROLE.ROLE_NOTE}
 
     return router

@@ -117,6 +117,18 @@ describe("App", () => {
     expect(document.querySelector(".runpage")).toBeNull();
   });
 
+  it("a link to another run while on a page follows that run (not just the page)", async () => {
+    routes();
+    location.hash = "#/kb";
+    render(<App />);
+    await act(async () => { location.hash = "#/run/R-20990101-0007"; window.dispatchEvent(new HashChangeEvent("hashchange")); await tick(5); });
+    expect(FakeES.last.url).toContain("R-20990101-0007");
+    expect(document.querySelector(".runpage")).toBeTruthy();
+    const es = FakeES.last;
+    await act(async () => { window.dispatchEvent(new HashChangeEvent("hashchange")); await tick(5); });
+    expect(FakeES.last).toBe(es);                          // the same run is not reopened
+  });
+
   it("a run that stops with NeedTwoTap sends you back to tap the corners", async () => {
     routes();
     location.hash = `#/run/${RUN_ID}`;

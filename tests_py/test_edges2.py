@@ -183,3 +183,14 @@ def test_tactician_rejects_bad_answers_and_no_model():
         T.parse_claims('{"claims": [1]}', RunIds())
     with pytest.raises(T.TacticianFailed):
         T.propose({}, Scripted(fail=True), RunIds())
+
+
+def test_air_candidates_without_air_units_are_not_offered(monkeypatch):
+    """Regression (live run R-20261204-0012): an empty base at hall level 1 gave an 'air' army of Rangers only."""
+    cand = lambda style, troops: {"style": style, "side": "north", "side_cover": 0, "mean_cover": 0, "defences": 0,
+                                   "housing": 20, "spell_space": 0, "army": {"troops": troops}, "steps": [{"text": "x"}]}
+    feats = {"candidates": [cand("air", {"ranger": 20}), cand("air", {"glider": 2, "ranger": 4}), cand("ground", {"brute": 20})],
+             "limits": {"housing": 20, "spellSpace": 0}}
+    monkeypatch.setattr(ST.E, "call", lambda *a, **k: feats)
+    out, _ = ST.generate({}, 1, type("Est", (), {"predict": lambda self, c: 50.0})())
+    assert sorted((c["style"], tuple(c["army"]["troops"])) for c in out) == [("air", ("glider", "ranger")), ("ground", ("brute",))]

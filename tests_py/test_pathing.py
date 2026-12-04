@@ -28,3 +28,13 @@ def test_walls_cost_more():
     blocked, walls = set(), {(5, y) for y in range(44)}
     path, cost = P.astar((0, 0), {(10, 0)}, blocked, walls, 6.0)
     assert cost >= 10 + 6
+
+
+def test_target_without_a_tile_gives_no_path_instead_of_crashing():
+    """Regression (live run R-20261204-0011): a claim targeting a fact with no grid tile crashed the critic."""
+    f = base_facts()
+    f["T-typed"] = {"id": "T-typed", "status": "accepted", "detection": None}
+    f["B-notile"] = {"id": "B-notile", "status": "accepted", "detection": {"tile": None, "size": 3, "cls": "cannon"}}
+    for t in ("T-typed", "B-notile"):
+        tr = P.trace(f, R, (0, 22), t)
+        assert tr.path == [] and tr.cost == float("inf")

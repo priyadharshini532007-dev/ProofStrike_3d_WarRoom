@@ -57,7 +57,8 @@ def test_basics(client):
     assert client.get("/api/health").json()["detector"] == FakeDetector.name
     assert client.get("/api/about").json()["disclaimer"] == DISCLAIMER
     assert len(client.get("/api/rules").json()["hash"]) == 64
-    assert client.get("/village").status_code == 501 and client.get("/live").status_code == 501
+    assert client.get("/village").json()["api"] == "POST /api/village/plan"
+    assert client.get("/live").json()["api"].endswith("/callouts")
     assert client.post("/api/account/typed", json={"town_hall": 99}).status_code == 422
 
 

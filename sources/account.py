@@ -110,6 +110,9 @@ class CocApi:
     def get_league_group(self, clan_tag: str) -> dict:
         return self._call("GET", f"/clans/{quote(norm_tag(clan_tag))}/currentwar/leaguegroup")
 
+    def get_league_war(self, war_tag: str) -> dict:
+        return self._call("GET", f"/clanwarleagues/wars/{quote(norm_tag(war_tag))}")
+
 
 # ---------------------------------------------------------------- JSON -> facts
 

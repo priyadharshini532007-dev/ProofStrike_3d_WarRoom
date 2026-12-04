@@ -10,6 +10,7 @@
  *   game     #/game: click the island on the cover - the camera dives in and the strategy game opens (frontend only).
  *   worlds   #/worlds: the same game engine on the server - player and opponent worlds, split screen, explained actions.
  *   kb       #/kb: the knowledge base built from the manual (sourced rules or "unknown").
+ *   village  #/village: village time - the Upgrade & Economy agent's verified upgrade plan.
  * Source badge is always visible: LIVE, "REPLAY of run <id>, recorded <time>", or DEV FIXTURE.
  */
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
@@ -33,6 +34,7 @@ import { useUi } from "./state/ui";
 import { AGENT_COLOR } from "./three/colors";
 import { Notice } from "./ui/a11y";
 import FactsTable from "./ui/FactsTable";
+import LiveCallouts from "./ui/LiveCallouts";
 import LiveStatus from "./ui/LiveStatus";
 import SkipLink from "./ui/SkipLink";
 
@@ -40,6 +42,7 @@ const WarRoom = lazy(() => import("./three/WarRoom"));
 const GamePage = lazy(() => import("./game/GamePage"));
 const WorldsPage = lazy(() => import("./worlds/WorldsPage"));
 const KnowledgePage = lazy(() => import("./ui/KnowledgePage"));
+const VillagePage = lazy(() => import("./ui/VillagePage"));
 const DISCLAIMER = "This material is unofficial and is not endorsed by Supercell.";
 
 function hasWebGL2(): boolean {
@@ -65,9 +68,9 @@ class GlbBoundary extends Component<{ onError: (e: Error) => void; children: Rea
   }
 }
 
-type View = "home" | "run" | "game" | "worlds" | "kb";
+type View = "home" | "run" | "game" | "worlds" | "kb" | "village";
 const runHash = () => (location.hash.startsWith("#/run/") ? location.hash.slice(6) : null);
-const hashView = (): View => (runHash() ? "run" : location.hash === "#/game" ? "game" : location.hash === "#/worlds" ? "worlds" : location.hash === "#/kb" ? "kb" : "home");
+const hashView = (): View => (runHash() ? "run" : location.hash === "#/game" ? "game" : location.hash === "#/worlds" ? "worlds" : location.hash === "#/kb" ? "kb" : location.hash === "#/village" ? "village" : "home");
 
 interface ReplayIndexItem { file: string; run_id: string | null; label: string; recorded_at: string | null }
 
@@ -97,6 +100,7 @@ export default function App() {
   const setInspect = useUi((u) => u.setInspect);
   const live = useRef<LiveSource | null>(null);
   const player = useRef<ReplaySource | null>(null);
+  const following = useRef<string | null>(null);   // the run the live source follows now
 
   useEffect(() => {
     live.current = new LiveSource(dispatch, setStats);
@@ -127,6 +131,7 @@ export default function App() {
     setSelected(null);
     setImgUrl(url);
     dispatch({ kind: "source", source: { kind: "live", label: "LIVE" } });
+    following.current = runId;
     live.current?.start(runId);
   }, []);
 
@@ -137,6 +142,7 @@ export default function App() {
     try {
       const run = await ReplaySource.load(`/replay/${file}`);
       useUi.getState().setInspect(null);
+      following.current = run.run_id ?? "replay";
       location.hash = `#/run/${run.run_id ?? "replay"}`;
       setReplay(run);
       dispatch({ kind: "source", source: { kind: "replay", label: run.label } });
@@ -163,6 +169,7 @@ export default function App() {
     useUi.getState().setDock(true);
     setPickedRole(null);
     if (!keepRun) {
+      following.current = null;
       live.current?.stop();
       player.current?.stop();
       setReplay(null);
@@ -174,8 +181,13 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       const v = hashView();
+      const id = runHash();
       if (v === "home") goHome();
-      else setView(v);
+      // a link to another run (e.g. from the village planner or a pasted URL): follow that run, not just switch page
+      else {
+        if (id && id !== "replay" && id !== following.current) followLive(id, null);
+        setView(v);
+      }
     };
     window.addEventListener("hashchange", onHash);
     window.addEventListener("popstate", onHash);
@@ -199,7 +211,7 @@ export default function App() {
 
   const onRun = view === "run";
   const onGame = view === "game";
-  const onPage = view === "worlds" || view === "kb";
+  const onPage = view === "worlds" || view === "kb" || view === "village";
   const enterGame = useCallback(() => { setPickedRole(null); location.hash = "#/game"; }, []);
   const running = state.run.status === "running";
   const reviewDone = state.run.status === "finished" || state.run.status === "error";
@@ -243,7 +255,7 @@ export default function App() {
           </GlbBoundary>
         )}
         <div className={`cover-dim${pickedRole ? " on" : ""}`} />
-        <nav className="cover-top" aria-label="Pages and profile"><a href="#/worlds">Simulation worlds</a><a href="#/kb">Knowledge base</a><ProfileChip /></nav>
+        <nav className="cover-top" aria-label="Pages and profile"><a href="#/village">Village planner</a><a href="#/worlds">Simulation worlds</a><a href="#/kb">Knowledge base</a><ProfileChip /></nav>
         {/* the same agents as the 3D stations, as buttons: works with keyboard and screen readers and on narrow screens */}
         <nav className="cover-agents" aria-label="Agents">
           {(Object.keys(ROLES) as AgentKey[]).map((a) => (
@@ -278,7 +290,8 @@ export default function App() {
       <>
         {cover}
         <Suspense fallback={<div className="loading">Loading…</div>}>
-          {view === "worlds" ? <WorldsPage onExit={() => goHome(true)} /> : <KnowledgePage onExit={() => goHome(true)} />}
+          {view === "worlds" ? <WorldsPage onExit={() => goHome(true)} />
+            : view === "village" ? <VillagePage onExit={() => goHome(true)} /> : <KnowledgePage onExit={() => goHome(true)} />}
         </Suspense>
       </>
     );
@@ -333,6 +346,7 @@ export default function App() {
             <ReceiptPanel state={state} replayLedger={replayLedger} live={isLive} />
             <ApprovalPanel state={state} live={isLive} onError={setToast} />
             <TwoSystemPanel state={state} live={isLive} recorded={recordedBaseline} />
+            <LiveCallouts runId={state.runId} ready={state.run.status === "finished"} />
             <div className="panel facts"><h3>Facts (text view)</h3><FactsTable facts={Object.values(state.facts)} /></div>
           </div>
         </section>

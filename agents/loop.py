@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 
 from agents import critic as CRIT
 from agents import reviewer as REV
+from agents import roles as ROLE
 from agents import scout as SC
 from agents import strategy as ST
 from agents import tactician as TAC
@@ -284,7 +285,13 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, r
             dp = {"style": pick["style"], "side": pick["side"], "predicted_pct": pick["predicted_pct"],
                   "result": decision["result"], "reason": decision["reason"], "checks": decision["checks"]}
             feat = {k: pick[k] for k in ("style", "side", "side_cover", "mean_cover", "defences", "housing", "spell_space")}
-            bus.emit(run_id, "strategy.decision", "reviewer", dp, record=("strategy", {"decision": dp, "pick": feat}, None))
+            # the verified plan itself (army + timed steps) and the player's own unit levels, for the callout script
+            plan = {"army": pick.get("army", {}),
+                    "steps": [{k: s[k] for k in ("at", "text", "troop", "spell", "ability") if s.get(k) not in (None, "")}
+                              for s in pick.get("steps", []) if s.get("text")],
+                    "owned": ROLE.owned_levels([f.model_dump(mode="json") for f in inputs.account_facts])}
+            bus.emit(run_id, "strategy.decision", "reviewer", dp,
+                     record=("strategy", {"decision": dp, "pick": feat, "plan": plan}, None))
             tr.msg("reviewer", "critic", "approval" if decision["result"] == "approved" else "rejection",
                    f"Attack {pick['style']} from the {pick['side']}: {decision['reason']}")
         tr.stage(7, "done", f"{len(verdicts)} claim verdicts; attack "

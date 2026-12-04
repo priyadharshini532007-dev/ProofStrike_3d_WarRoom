@@ -98,9 +98,15 @@ def base_from_facts(facts: list[dict], th: int) -> dict:
     return E.call("from_facts", facts=rows, th=th)
 
 
+AIR_UNITS = ("glider", "wyrm")          # flying attackers in the Proofstrike game model (agents/roles.py)
+
+
 def generate(base: dict, hall: int, est: Estimator) -> tuple[list[dict], dict]:
     feats = E.call("candidate_features", defender=base, hall=hall)
-    out = [{**c, "predicted_pct": est.predict(c)} for c in feats["candidates"]]
+    # an "air" army with no air unit unlocked (low hall levels) is really a ranged ground army: never offer it as air
+    cands = [c for c in feats["candidates"]
+             if c["style"] != "air" or any((c.get("army") or {}).get("troops", {}).get(u) for u in AIR_UNITS)]
+    out = [{**c, "predicted_pct": est.predict(c)} for c in cands]
     out.sort(key=lambda c: (-c["predicted_pct"], c["side_cover"]))
     for i, c in enumerate(out, 1):
         c["rank"] = i
