@@ -17,7 +17,7 @@ jobs:
       - run: ruff check .
       - run: python tools/forbidden_scan.py
       - run: python -m pytest tests_py -q --cov=app --cov=agents --cov=core --cov=kb --cov=sim --cov=vision --cov-report=term --cov-report=xml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: backend-coverage, path: coverage.xml }
       - run: pip install pip-audit && pip-audit -r requirements.txt   # known vulnerabilities in Python dependencies
 
