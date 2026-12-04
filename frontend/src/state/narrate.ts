@@ -10,7 +10,7 @@ export type Tone = "info" | "good" | "bad" | "warn" | "you";
 export interface FeedItem { seq: number; agent: string; tone: Tone; title: string; detail?: string; claimId?: string; ts: string }
 
 const NAME: Record<string, string> = {
-  scout: "Scout", tactician: "Battle Tactician", critic: "Critic", reviewer: "Chief Reviewer", ledger: "Proof Ledger", system: "System",
+  scout: "ARCHER", tactician: "GRAND WARDEN", critic: "GUARDIAN", reviewer: "SENTINEL", ledger: "MINER", system: "System",
 };
 export const agentName = (a: string) => NAME[a] ?? a;
 const label = (cls: string) => cls.replace(/_/g, " ");
@@ -42,7 +42,7 @@ export function narrate(env: Envelope, s: WarRoomState): FeedItem | null {
         .map((w) => `${w.detected} ${label(w.cls)} seen, up to ${w.expected_max} allowed at this Town Hall`).join("; ");
       return {
         ...base, tone: confirm ? "warn" : "info",
-        title: `Scout read the screenshot: ${facts.length} buildings placed on the 44×44 grid`,
+        title: `ARCHER read the screenshot: ${facts.length} buildings placed on the 44×44 grid`,
         detail: `${countBy(facts)}. ${confirm} need your confirmation, ${p.hidden_count} low-confidence detections hidden. ` +
           `Grid fit: ${p.grid_fit?.method ?? "?"} (score ${p.grid_fit?.score ?? "?"}). Detector: ${p.model}.` + (warn ? ` Count check: ${warn}.` : ""),
       };
@@ -50,22 +50,22 @@ export function narrate(env: Envelope, s: WarRoomState): FeedItem | null {
     case "scout.correction":
       return { ...base, tone: "you", title: `You corrected ${p.fact_id}: now ${label(p.new_cls)} (${p.new_status})` };
     case "grid.ranges_ready":
-      return { ...base, tone: "info", title: `Scout drew ${p.rings.length} defence range rings from the Rules Pack` };
+      return { ...base, tone: "info", title: `ARCHER drew ${p.rings.length} defence range rings from the Rules Pack` };
     case "facts.recorded":
       return { ...base, tone: "info", title: `${p.count} facts written to the Proof Ledger`, detail: `Kinds: ${(p.kinds as string[]).join(", ")}` };
     case "tactician.claim": {
-      const who = p.agent === "tactician" ? "Battle Tactician" : agentName(p.agent);
+      const who = agentName(p.agent);
       return {
         ...base, agent: p.agent, tone: "info", claimId: p.claim_id,
         title: `${who} claims (${p.claim_id}): ${claimText(p)}`,
         detail: `Template ${p.template}(${Object.entries(p.args).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")}), cites ${p.cites.join(", ") || "nothing"}` +
-          (p.revision_of ? `. Revision of ${p.revision_of} after the Critic's evidence.` : ""),
+          (p.revision_of ? `. Revision of ${p.revision_of} after GUARDIAN's evidence.` : ""),
       };
     }
     case "critic.objection":
       return {
         ...base, tone: "bad", claimId: p.claim_id,
-        title: `Critic objects to ${p.claim_id} (${p.kind === "path_trace" ? "path trace" : "rule check"})`,
+        title: `GUARDIAN objects to ${p.claim_id} (${p.kind === "path_trace" ? "path trace" : "rule check"})`,
         detail: p.reason + (p.approximate ? " (approximate: Proofstrike's own A* path model, not the game's troop AI)" : ""),
       };
     case "verifier.vote":
@@ -74,7 +74,7 @@ export function narrate(env: Envelope, s: WarRoomState): FeedItem | null {
       const tone = p.result === "accepted" ? "good" : p.result === "struck" ? "bad" : "warn";
       return {
         ...base, tone, claimId: p.claim_id,
-        title: `Chief Reviewer: ${p.claim_id} ${p.result.toUpperCase()}`,
+        title: `SENTINEL: ${p.claim_id} ${p.result.toUpperCase()}`,
         detail: `${p.reason}. Code check: ${p.code_check}. Claimed ${p.template_expr}; recomputed ${p.recomputed ?? "not checkable"}. Facts checked: ${p.checked_facts.join(", ") || "none"}.`,
       };
     }
@@ -86,8 +86,8 @@ export function narrate(env: Envelope, s: WarRoomState): FeedItem | null {
       return { ...base, tone: "info", title: `Receipt sealed: ${short(p.receipt_hash)}`, detail: `${p.fact_hashes.length} fact hashes, ${p.verdict_hashes.length} verdict hashes, rules ${short(p.rules_hash)}` };
     case "ledger.verify":
       return p.ok
-        ? { ...base, tone: "good", title: `Proof Ledger verified: ${p.checked} lines, chain intact` }
-        : { ...base, tone: "bad", title: `Proof Ledger chain BROKEN at line ${p.broken_at}`, detail: `${p.checked} lines checked before the break` };
+        ? { ...base, tone: "good", title: `MINER verified the Proof Ledger: ${p.checked} lines, chain intact` }
+        : { ...base, tone: "bad", title: `MINER: Proof Ledger chain BROKEN at line ${p.broken_at}`, detail: `${p.checked} lines checked before the break` };
     case "agent.done":
       return { ...base, agent: p.agent, tone: "info", title: `${agentName(p.agent)} finished (${p.outputs} outputs)` };
     case "run.error":

@@ -1,9 +1,13 @@
 /*
  * frontend/src/App.tsx - the Proofstrike war room page.
  *
- * Flow: upload a screenshot -> POST /api/runs -> follow that run's live events (src/events/bus.ts) -> the reducer
- * (src/state/warroom.ts) updates the 3D room, the live reasoning feed and the panels -> when the review is sealed,
- * verify the chain in the browser and make the final decision (approve / reject), which is written to the ledger.
+ * Three pages:
+ *   cover    the 3D war room (always idle - run data never reaches it) + the upload console; click a station to read
+ *            what that agent does.
+ *   analysis #/run/<id>: after an upload (or a recorded run) - one card per agent in the backend's real order, the
+ *            selected agent's live work, the reasoning feed, then the report (claims, map, evidence, receipt, your
+ *            approve / reject decision written to the ledger, ordinary-AI comparison).
+ *   game     #/game: click the island on the cover - the camera dives in and the strategy game opens (frontend only).
  * Source badge is always visible: LIVE, "REPLAY of run <id>, recorded <time>", or DEV FIXTURE.
  */
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
@@ -17,10 +21,14 @@ import {
   ApprovalPanel, ClaimsPanel, ConnectionBanner, DebugCorner, EvidenceDrawer, LiveFeed, ReceiptPanel, TwoSystemPanel,
 } from "./ui/Panels";
 import { Dock } from "./ui/Dock";
-import { AgentHolo, AgentRail } from "./ui/AgentHolo";
+import { AgentHolo, AgentCards } from "./ui/AgentHolo";
+import { AgentProfile } from "./ui/AgentProfile";
+import { ROLES } from "./ui/roles";
+import type { AgentKey } from "./events/types";
 import { useUi } from "./state/ui";
 
 const WarRoom = lazy(() => import("./three/WarRoom"));
+const GamePage = lazy(() => import("./game/GamePage"));
 const DISCLAIMER = "This material is unofficial and is not endorsed by Supercell.";
 
 function hasWebGL2(): boolean {
@@ -64,10 +72,10 @@ export default function App() {
   const [rules, setRules] = useState<RulesInfo | null>(null);
   const [health, setHealth] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [hidePanels, setHidePanels] = useState(false);
+  const [pickedRole, setPickedRole] = useState<AgentKey | null>(null);
   // two pages: "home" (the room + upload console) and "run" (#/run/<id>: the agents at work, then the report)
   const runHash = () => (location.hash.startsWith("#/run/") ? location.hash.slice(6) : null);
-  const [view, setView] = useState<"home" | "run">(runHash() ? "run" : "home");
+  const [view, setView] = useState<"home" | "run" | "game">(runHash() ? "run" : location.hash === "#/game" ? "game" : "home");
   const inspect = useUi((u) => u.inspect);
   const setInspect = useUi((u) => u.setInspect);
   const live = useRef<LiveSource | null>(null);
@@ -136,6 +144,7 @@ export default function App() {
     setView("home");
     useUi.getState().setInspect(null);
     useUi.getState().setDock(true);
+    setPickedRole(null);
     if (!keepRun) {
       live.current?.stop();
       player.current?.stop();
@@ -149,6 +158,7 @@ export default function App() {
     const onHash = () => {
       const id = runHash();
       if (id) setView("run");
+      else if (location.hash === "#/game") setView("game");
       else goHome();
     };
     window.addEventListener("hashchange", onHash);
@@ -171,15 +181,14 @@ export default function App() {
     [replay],
   );
 
-  // full-screen 3D room until there is a run to look at; the panels then slide in (and can be hidden again)
   const onRun = view === "run";
-  const reviewDone = state.run.status === "finished" || state.run.status === "error";
-  const immersive = !onRun || !reviewDone || hidePanels;          // report panels slide in once the review is sealed
-  const showcase = !onRun && !mode2d && state.run.status === "idle" && state.factOrder.length === 0;
+  const onGame = view === "game";
+  const enterGame = useCallback(() => { setPickedRole(null); location.hash = "#/game"; }, []);
   const running = state.run.status === "running";
-  const camFocus = onRun ? inspect ?? (running ? state.focus : null) : null;
-  const holoAgent = onRun ? inspect ?? (running ? state.focus : null) : null;
+  const reviewDone = state.run.status === "finished" || state.run.status === "error";
   const needTaps = isLive && state.run.error?.message.startsWith("NeedTwoTap") ? state.run.error.message : null;
+  // run page: the agent shown is the one you clicked, else the one the backend says is working, else the last one
+  const shownAgent = inspect ?? state.focus ?? state.visited.at(-1) ?? null;
 
   const badge =
     state.source.kind === "live" ? <span className="srcbadge live">LIVE{state.runId ? ` · ${state.runId}` : ""}</span>
@@ -187,93 +196,106 @@ export default function App() {
         : state.source.kind === "dev_fixture" ? <span className="srcbadge dev">DEV FIXTURE</span>
           : <span className="srcbadge none">No run yet</span>;
 
+  /* ------------------------------------------------------------ cover page: the 3D war room + upload console only.
+   * It stays mounted (hidden, render loop paused) while the analysis page is open, so the room comes back exactly as
+   * it was and its graphics context is never torn down. */
+  const cover = (
+      <div className={`cover${pickedRole ? " focused" : ""}`} style={onRun || onGame ? { display: "none" } : undefined}>
+        {mode2d ? (
+          <div className="cover-2d">
+            <p className="hint">2D view: {mode2d}. <button onClick={() => setMode2d(null)}>Try 3D again</button></p>
+          </div>
+        ) : (
+          <GlbBoundary onError={(e) => setMode2d(`the 3D models failed to load (${e.message})`)}>
+            <Suspense fallback={<div className="loading">Loading the war room…</div>}>
+              {/* the cover room never shows run data: it always gets the idle state, so analysis cannot disturb it */}
+              {/* clicking an agent flies the camera to its station, highlights it and dims the rest; click it again to return */}
+              <WarRoom state={COVER_STATE} selected={null} focus={pickedRole} spotlight={pickedRole} quality={quality} paused={onRun || onGame}
+                onPickAgent={(a) => setPickedRole((cur) => (cur === a ? null : a))} onEnterIsland={enterGame}
+                onLowFps={() => setLowFps(true)}
+                onContextLost={() => setMode2d("the graphics card dropped the 3D view (often because a local AI model is using it)")} />
+            </Suspense>
+          </GlbBoundary>
+        )}
+        <div className={`cover-dim${pickedRole ? " on" : ""}`} />
+        <AgentProfile agent={pickedRole} onClose={() => setPickedRole(null)} />
+        {lowFps && !mode2d && (
+          <div className="cover-note">3D running slowly. <button onClick={() => { setQuality("low"); setLowFps(false); }}>Lower quality</button></div>
+        )}
+        {toast && <div className="cover-note bad" onClick={() => setToast(null)}>{toast} (click to dismiss)</div>}
+        <Dock onStarted={(id, url) => followLive(id, url || null)} onOpenRun={(id) => followLive(id, null)} busy={busy} health={health} needTaps={needTaps}
+          replays={replays} onReplay={playReplay} />
+        <footer className="cover-foot">{DISCLAIMER}</footer>
+      </div>
+  );
+  if (onGame)
+    return (
+      <>
+        {cover}
+        <Suspense fallback={<div className="loading">Landing on the island…</div>}>
+          <GamePage onExit={() => goHome(true)} />
+        </Suspense>
+      </>
+    );
+  if (!onRun) return cover;
+
+  /* ------------------------------------------------------------ analysis page: the agents at work, then the report */
   return (
-    <div className={`app${immersive ? " immersive" : ""}${onRun ? " onrun" : ""}`}>
+    <>
+    {cover}
+    <div className="runpage">
       <header>
-        {onRun && <button className="back" onClick={() => goHome()}>← New upload</button>}
+        <button className="back" onClick={() => goHome()}>← Back to the war room</button>
         <div className="brand"><b>PROOFSTRIKE</b> <span>No call reaches you unproven.</span></div>
         {badge}
         <div className="hdr-right">
-          <select value="" onChange={(e) => e.target.value && playReplay(e.target.value)} title="Play a recorded run">
-            <option value="">Play a recorded run…</option>
-            {replays.map((r) => <option key={r.file} value={r.file}>{r.label}</option>)}
-          </select>
-          {onRun && reviewDone && <button onClick={() => setHidePanels(!hidePanels)}>{hidePanels ? "Show panels" : "Full-screen room"}</button>}
-          {!mode2d && (
-            <button onClick={() => setQuality(quality === "high" ? "low" : "high")} title="Effects quality">{quality === "high" ? "Quality: high" : "Quality: low"}</button>
-          )}
-          <button onClick={() => setMode2d(mode2d ? null : "you switched to 2D")}>{mode2d ? "3D view" : "2D view"}</button>
+          <span className="runstatus">
+            {state.run.status === "idle" && "Upload accepted · waiting for the first backend event…"}
+            {running && `${state.focus ? ROLES[state.focus].name : "Agents"} working · every update is a real backend event`}
+            {state.run.status === "finished" && `Review sealed${state.run.durationMs ? ` in ${(state.run.durationMs / 1000).toFixed(1)} s` : ""}`}
+            {state.run.status === "error" && `Run stopped: ${state.run.error?.message}`}
+          </span>
         </div>
       </header>
       <ConnectionBanner state={state} />
-      {lowFps && !mode2d && (
+      {toast && <div className="banner bad" onClick={() => setToast(null)}>{toast} (click to dismiss)</div>}
+      {needTaps && (
         <div className="banner warn">
-          The 3D view is running slowly on this device.
-          <button onClick={() => { setMode2d("low frame rate"); setLowFps(false); }}>Switch to 2D</button>
-          <button onClick={() => { setQuality("low"); setLowFps(false); }}>Lower quality</button>
+          ARCHER could not find the grid by itself. <button className="primary" onClick={() => goHome(true)}>Go back and tap the grid corners</button>
         </div>
       )}
-      {toast && <div className="banner bad" onClick={() => setToast(null)}>{toast} (click to dismiss)</div>}
 
-      <main>
-        <aside className="left">
-          <ClaimsPanel state={state} selected={selected} onSelect={setSelected} />
-        </aside>
+      <AgentCards state={state} active={shownAgent} onPick={(a) => setInspect(inspect === a ? null : a)} />
 
-        <section className="stage">
-          {mode2d ? (
-            <>
-              <p className="hint twodhint">2D view: {mode2d}. <button onClick={() => setMode2d(null)}>Try 3D again</button></p>
-              <Blueprint2D state={state} selected={selected} />
-            </>
+      <section className="run-main">
+        <div className="run-agent">
+          {shownAgent ? (
+            <AgentHolo agent={shownAgent} state={state} imgUrl={imgUrl} revisiting={!!inspect} onClose={() => setInspect(null)} />
           ) : (
-            <GlbBoundary onError={(e) => setMode2d(`the 3D models failed to load (${e.message})`)}>
-              <Suspense fallback={<div className="loading">Loading the war room…</div>}>
-                <WarRoom state={state} selected={selected} focus={camFocus} quality={quality} onLowFps={() => setLowFps(true)}
-                  onContextLost={() => setMode2d("the graphics card dropped the 3D view (often because a local AI model is using it)")} />
-              </Suspense>
-            </GlbBoundary>
+            <p className="hint center">Waiting for the first agent to start…</p>
           )}
-          {showcase && <div className="showlabel">Illustrative base layout, not an analysed base. Upload your own to analyse it.</div>}
-          {onRun && <AgentRail state={state} active={holoAgent} onPick={(a) => setInspect(inspect === a ? null : a)} />}
-          {onRun && (
-            <AgentHolo agent={holoAgent} state={state} imgUrl={imgUrl} revisiting={!!inspect} onClose={() => setInspect(null)} />
-          )}
-          {onRun && immersive && (
-            <div className="feed-float"><LiveFeed feed={state.feed} onSelect={setSelected} /></div>
-          )}
-          {onRun && needTaps && (
-            <div className="needtaps">
-              The Scout could not find the grid by itself. <button className="primary" onClick={() => goHome(true)}>Tap the grid corners</button>
-            </div>
-          )}
-          <div className="stage-status">
-            {state.run.status === "idle" && (onRun ? "Upload accepted. Waiting for the first backend event…" : "Upload a screenshot or video to start. Stations stay dark until the backend reports work.")}
-            {running && `${state.focus ? `${state.focus === "scout" ? "Scout" : state.focus === "tactician" ? "Battle Tactician" : state.focus === "critic" ? "Critic" : state.focus === "reviewer" ? "Chief Reviewer" : "Proof Ledger"} is working` : "Agents working"}: every glow you see is a real backend event.`}
-            {state.run.status === "finished" && `Review sealed${state.run.durationMs ? ` in ${(state.run.durationMs / 1000).toFixed(1)} s` : ""}.`}
-            {state.run.status === "error" && `Run stopped: ${state.run.error?.message}`}
-          </div>
-          <DebugCorner state={state} rejected={stats.rejected} />
-          {/* upload lives on the 3D room itself: screenshot or gameplay video */}
-          {/* kept mounted on the run page (hidden) so the chosen file is still there if the Scout asks for corner taps */}
-          <div style={{ display: onRun ? "none" : "contents" }}>
-            <Dock onStarted={(id, url) => followLive(id, url || null)} busy={busy} health={health} needTaps={needTaps} />
-          </div>
-        </section>
-
-        <aside className="right">
-          <LiveFeed feed={state.feed} onSelect={setSelected} />
-        </aside>
-      </main>
-
-      <section className="bottom">
-        <EvidenceDrawer state={state} claim={claim} imgUrl={imgUrl} rules={rules} />
-        <ReceiptPanel state={state} replayLedger={replayLedger} live={isLive} />
-        <ApprovalPanel state={state} live={isLive} onError={setToast} />
-        <TwoSystemPanel state={state} live={isLive} recorded={recordedBaseline} />
+        </div>
+        <LiveFeed feed={state.feed} onSelect={setSelected} />
       </section>
 
+      {reviewDone && (
+        <section className="report">
+          <h2>Report</h2>
+          <div className="report-grid">
+            <ClaimsPanel state={state} selected={selected} onSelect={setSelected} />
+            <div className="panel map"><h3>Battlefield map (from ARCHER's facts)</h3><Blueprint2D state={state} selected={selected} /></div>
+            <EvidenceDrawer state={state} claim={claim} imgUrl={imgUrl} rules={rules} />
+            <ReceiptPanel state={state} replayLedger={replayLedger} live={isLive} />
+            <ApprovalPanel state={state} live={isLive} onError={setToast} />
+            <TwoSystemPanel state={state} live={isLive} recorded={recordedBaseline} />
+          </div>
+        </section>
+      )}
+      <DebugCorner state={state} rejected={stats.rejected} />
       <footer>{DISCLAIMER} Read-only: Proofstrike never taps, automates or reads the game's memory.</footer>
     </div>
+    </>
   );
 }
+
+const COVER_STATE = initialState();

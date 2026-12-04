@@ -13,13 +13,13 @@ import { Line, OrbitControls, Sparkles, useGLTF } from "@react-three/drei";
 import gsap from "gsap";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { AgentKey, FactDetection, Tile } from "../events/types";
 import { AGENTS } from "../events/types";
 import { claimShown, visibleClaims, type WarRoomState } from "../state/warroom";
 import { AGENT_COLOR, CONFIRM_COLOR, OBJECTION_COLOR, VERDICT_COLOR } from "./colors";
-import { GRID_TOP_Y, T, tileToWorld } from "./grid";
+import { GRID_TOP_Y, T, TILES, tileToWorld } from "./grid";
 
 const GLB = {
   env: "/glb/proofstrike_environment.glb",
@@ -51,14 +51,24 @@ interface Props {
   selected: string | null;
   /** station the camera should fly to (live focus or the agent the user is revisiting); null = whole-room overview */
   focus: AgentKey | null;
+  /** cover page: the agent whose profile is open - its station lights up in its colour, the other stations go dark.
+   * A selection highlight only: it never says the agent is working (that comes from backend events). */
+  spotlight?: AgentKey | null;
   quality: Quality;
+  /** stop rendering while the page holding the room is hidden */
+  paused?: boolean;
+  /** cover page: clicking an agent station (or its operator) reports which agent it is */
+  onPickAgent?: (a: AgentKey) => void;
+  /** cover page: clicking the island dives the camera into it, then this is called (enter the strategy game) */
+  onEnterIsland?: () => void;
   onLowFps: () => void;
   onContextLost: () => void;
 }
 
-export default function WarRoom({ state, selected, focus, quality, onLowFps, onContextLost }: Props) {
+export default function WarRoom({ state, selected, focus, spotlight = null, quality, paused, onPickAgent, onEnterIsland, onLowFps, onContextLost }: Props) {
   return (
     <Canvas
+      frameloop={paused ? "never" : "always"}
       dpr={quality === "high" ? [1, 1.5] : 1}
       gl={{ antialias: quality === "high", powerPreference: "high-performance" }}
       camera={{ fov: 40, near: 0.05, far: 400, position: [9, 7, 9] }}
@@ -75,7 +85,7 @@ export default function WarRoom({ state, selected, focus, quality, onLowFps, onC
       <color attach="background" args={["#05070D"]} />
       <hemisphereLight args={[0xbfd4ff, 0x20242c, 1.6]} />
       <directionalLight position={[-4, 13, 6]} intensity={2.6} color={0xfff1dc} />
-      <Scene state={state} selected={selected} focus={focus} quality={quality} />
+      <Scene state={state} selected={selected} focus={focus} spotlight={spotlight} quality={quality} onPickAgent={onPickAgent} onEnterIsland={onEnterIsland} />
       <FpsWatch onLow={onLowFps} />
       {quality === "high" && (
         <EffectComposer>
@@ -107,7 +117,16 @@ function FpsWatch({ onLow }: { onLow: () => void }) {
   return null;
 }
 
-function Scene({ state, selected, focus, quality }: { state: WarRoomState; selected: string | null; focus: AgentKey | null; quality: Quality }) {
+const STATION_RE = /^PS_ST_(SCOUT|TACTICIAN|CRITIC|REVIEWER|LEDGER)_/;
+function agentOf(o: THREE.Object3D | null): AgentKey | null {
+  for (let x = o; x; x = x.parent) {
+    const m = STATION_RE.exec(x.name);
+    if (m) return m[1].toLowerCase() as AgentKey;
+  }
+  return null;
+}
+
+function Scene({ state, selected, focus, spotlight, quality, onPickAgent, onEnterIsland }: { state: WarRoomState; selected: string | null; focus: AgentKey | null; spotlight: AgentKey | null; quality: Quality; onPickAgent?: (a: AgentKey) => void; onEnterIsland?: () => void }) {
   const env = useGLTF(GLB.env);
   const agents = useGLTF(GLB.agents);
   const bf = useGLTF(GLB.bf);
@@ -184,13 +203,56 @@ function Scene({ state, selected, focus, quality }: { state: WarRoomState; selec
     gsap.to(c.target, { x: target.x, y: target.y, z: target.z, duration: dur, ease: "power2.inOut" });
   }, [focus, anchors, camera]);
 
+  // island click: highlight on hover, then a camera dive straight down into the island before entering the game.
+  // The camera is put back to the overview afterwards (the room is hidden by then), so the cover looks the same on return.
+  const [islandHot, setIslandHot] = useState(false);
+  const diving = useRef(false);
+  const dive = useCallback(() => {
+    const c = controls.current;
+    if (!onEnterIsland || !c || !home.current || diving.current) return;
+    diving.current = true;
+    gsap.killTweensOf([camera.position, c.target]);
+    const tl = gsap.timeline({
+      onComplete: () => {
+        onEnterIsland();
+        setTimeout(() => {
+          camera.position.copy(home.current!.pos);
+          c.target.copy(home.current!.target);
+          c.update();
+          diving.current = false;
+        }, 400);
+      },
+    });
+    tl.to(c.target, { x: 0, y: GRID_TOP_Y, z: 0, duration: 0.7, ease: "power2.inOut", onUpdate: () => c.update() }, 0);
+    tl.to(camera.position, { x: 0.01, y: GRID_TOP_Y + 0.6, z: 0.4, duration: 1.5, ease: "power3.in", onUpdate: () => c.update() }, 0.2);
+  }, [onEnterIsland, camera]);
+  const islandEvents = onEnterIsland
+    ? {
+        onClick: (e: any) => { if (e.delta > 6) return; e.stopPropagation(); dive(); },
+        onPointerOver: (e: any) => { e.stopPropagation(); setIslandHot(true); document.body.style.cursor = "pointer"; },
+        onPointerOut: () => { setIslandHot(false); document.body.style.cursor = ""; },
+      }
+    : {};
+
   return (
     <>
       <primitive object={env.scene} />
-      <primitive object={agents.scene} />
-      <primitive object={bf.scene} />
-      <Stations root={agents.scene} state={state} />
-      {state.run.status === "idle" && state.factOrder.length === 0 && <Showcase />}
+      <primitive
+        object={agents.scene}
+        onClick={(e: any) => {
+          const a = agentOf(e.object);
+          if (a && onPickAgent) {
+            e.stopPropagation();
+            onPickAgent(a);
+          }
+        }}
+        onPointerOver={(e: any) => { if (onPickAgent && agentOf(e.object)) document.body.style.cursor = "pointer"; }}
+        onPointerOut={() => { document.body.style.cursor = ""; }}
+      />
+      <primitive object={bf.scene} {...islandEvents} />
+      {onEnterIsland && <IslandHalo hot={islandHot} />}
+      <Stations root={agents.scene} state={state} spotlight={spotlight} />
+      {state.run.status === "idle" && state.factOrder.length === 0 && <Showcase events={islandEvents} />}
       <Buildings proto={bf.scene} state={state} selected={selected} />
       <Rings state={state} />
       <Routes state={state} selected={selected} />
@@ -203,9 +265,23 @@ function Scene({ state, selected, focus, quality }: { state: WarRoomState; selec
 
 /** Idle attract view only: the illustrative base from art/glb/proofstrike_showcase.glb. Never shown once a run is
  * loaded; the page labels it "Illustrative layout" while it is visible (src/App.tsx). */
-function Showcase() {
+function Showcase({ events }: { events?: Record<string, unknown> }) {
   const show = useGLTF(GLB.show);
-  return <primitive object={show.scene} />;
+  return <primitive object={show.scene} {...events} />;
+}
+
+/** Ring of light round the island while the pointer is over it: "click to enter". */
+function IslandHalo({ hot }: { hot: boolean }) {
+  const mat = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({ clock }) => {
+    if (mat.current) mat.current.opacity = hot ? 0.55 + Math.sin(clock.getElapsedTime() * 5) * 0.25 : 0;
+  });
+  return (
+    <mesh position={[0, GRID_TOP_Y + 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <ringGeometry args={[TILES * T * 0.74, TILES * T * 0.78, 96]} />
+      <meshBasicMaterial ref={mat} color="#FFD25A" transparent opacity={0} toneMapped={false} depthWrite={false} />
+    </mesh>
+  );
 }
 
 /* ------------------------------------------------------------------ ambience + focus */
@@ -251,7 +327,7 @@ function FocusBeam({ at, color, working }: { at: THREE.Vector3 | null; color: st
 
 const STATUS_COLOR = { idle: "#2A3444", working: "", done: "", error: "#FF3B4E" };
 
-function Stations({ root, state }: { root: THREE.Object3D; state: WarRoomState }) {
+function Stations({ root, state, spotlight }: { root: THREE.Object3D; state: WarRoomState; spotlight: AgentKey | null }) {
   const meshes = useMemo(() => {
     const out: Record<string, THREE.Mesh[]> = {};
     for (const a of AGENTS) {
@@ -271,8 +347,13 @@ function Stations({ root, state }: { root: THREE.Object3D; state: WarRoomState }
     for (const a of AGENTS) {
       const st = state.agents[a].status;
       const c = st === "idle" ? STATUS_COLOR.idle : st === "error" ? STATUS_COLOR.error : AGENT_COLOR[a];
-      const k = st === "working" ? 1.6 + Math.sin(t * 5) * 0.9 : st === "done" ? 1.2 : st === "error" ? 2.2 : 0.15;
-      for (const m of meshes[a]) setEmissive(m, c, k);
+      let k = st === "working" ? 1.6 + Math.sin(t * 5) * 0.9 : st === "done" ? 1.2 : st === "error" ? 2.2 : 0.15;
+      let col = c;
+      if (spotlight) {
+        if (a === spotlight) { col = AGENT_COLOR[a]; k = Math.max(k, 1.3); } // selected: steady, no working pulse
+        else k = Math.min(k, 0.03);
+      }
+      for (const m of meshes[a]) setEmissive(m, col, k);
     }
     // ledger blocks: one lit per recent ledger line (last 12); a verify event pulses all of them green / red
     if (state.verify && state.verify.seq !== pulse.current.seq) pulse.current = { seq: state.verify.seq, t0: t };

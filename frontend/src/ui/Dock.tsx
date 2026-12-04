@@ -1,21 +1,40 @@
 /*
- * frontend/src/ui/Dock.tsx - the floating glass upload dock at the bottom of the war room (replaces the old left
- * UploadPanel). Screenshot (PNG/JPG) + Town Hall level + optional two corner taps -> POST /api/runs.
- * Phases it sets in the UI store: INPUT_SELECTED when a valid file is picked, VALIDATING while the upload is checked
+ * frontend/src/ui/Dock.tsx - the floating glass upload dock at the bottom of the war room.
+ * In:   one or more screenshots (PNG/JPG) and/or gameplay videos (MP4/WebM/MOV/AVI/MKV), the Town Hall level, and for a
+ *       single screenshot optional two corner taps.
+ * Out:  one POST /api/runs per file, sent one after another: each upload shows its real byte progress (XHR), then the
+ *       run's status from GET /api/runs/{id} until the backend reports finished or error. The first run opens the
+ *       analysis page; later ones appear in History, which lists every recorded run from GET /api/runs.
+ * Phases it sets in the UI store: INPUT_SELECTED when a valid file is picked, VALIDATING while an upload is checked
  * and accepted by the backend. From then on the phase comes from backend events only (src/state/ui.ts phaseOf).
- * A gameplay video is sent as `video`: the backend (vision/video.py) samples it, analyses the sharpest frame and
- * writes which frame it used to the Proof Ledger; the dock shows that frame info once the backend returns it.
+ * A video is analysed by the backend on its sharpest sampled frame (vision/video.py); which frame is written to the
+ * Proof Ledger and shown here once the backend returns it.
  */
 import { AnimatePresence, motion } from "framer-motion";
-import { useRef, useState } from "react";
-import { api } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type RunRow } from "../api";
 import { useUi } from "../state/ui";
 
 const MAX_IMG = 15 * 1024 * 1024;
 const MAX_VID = 80 * 1024 * 1024;
-const VIDEO_TYPES_LIST = ["video/mp4", "video/webm", "video/quicktime", "video/x-msvideo", "video/x-matroska"];
-const VIDEO_TYPES = VIDEO_TYPES_LIST;
+const MAX_FILES = 10;
+const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime", "video/x-msvideo", "video/x-matroska"];
 const ACCEPT = `image/png,image/jpeg,${VIDEO_TYPES.join(",")}`;
+
+interface Item {
+  key: string; file: File; url: string; video: boolean;
+  status: "queued" | "uploading" | "running" | "finished" | "error";
+  pct: number; runId?: string; msg?: string;
+}
+
+/** Why a file cannot be sent, or null if it is fine (same limits as app/main.py and vision/video.py). */
+export function rejectReason(f: { name: string; type: string; size: number }): string | null {
+  const video = VIDEO_TYPES.includes(f.type);
+  if (!video && !["image/png", "image/jpeg"].includes(f.type)) return `${f.name} is not a PNG/JPG screenshot or an MP4/WebM/MOV video.`;
+  if (f.size === 0) return `${f.name} is empty.`;
+  if (f.size > (video ? MAX_VID : MAX_IMG)) return `${f.name} is larger than ${video ? 80 : 15} MB.`;
+  return null;
+}
 
 const CloudIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
@@ -29,39 +48,64 @@ const FilmIcon = () => (
   </svg>
 );
 
-export function Dock({ onStarted, busy, health, needTaps }: { onStarted: (runId: string, imgUrl: string) => void; busy: boolean; health: string | null; needTaps: string | null }) {
+const STATUS_TEXT: Record<Item["status"], string> = { queued: "queued", uploading: "uploading", running: "agents working", finished: "finished", error: "error" };
+
+export function Dock({ onStarted, onOpenRun, busy, health, needTaps, replays = [], onReplay }: {
+  onStarted: (runId: string, imgUrl: string) => void; onOpenRun: (runId: string) => void; busy: boolean; health: string | null; needTaps: string | null;
+  replays?: { file: string; label: string }[]; onReplay?: (file: string) => void;
+}) {
   const { dockOpen, setDock, setLocal } = useUi();
-  const [file, setFile] = useState<File | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
   const [th, setTh] = useState(13);
   const [taps, setTaps] = useState<[number, number][]>([]);
-  const [err, setErr] = useState<string | null>(null);
+  const [errs, setErrs] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [showTaps, setShowTaps] = useState(false);
   const [drag, setDrag] = useState(false);
   const [frameInfo, setFrameInfo] = useState<string | null>(null);
-  const isVideo = !!file && file.type.startsWith("video/");
+  const [history, setHistory] = useState<RunRow[] | null>(null);
+  const [historyErr, setHistoryErr] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
+  // the one file corner taps apply to: the only file, or the only one queued (e.g. a failed file sent again)
+  const queuedItems = items.filter((x) => x.status === "queued");
+  const single = queuedItems.length === 1 ? queuedItems[0] : items.length === 1 ? items[0] : null;
 
-  const pick = (f: File | null) => {
-    setErr(null);
-    setTaps([]);
-    if (url) URL.revokeObjectURL(url);
-    setFrameInfo(null);
-    const video = !!f && VIDEO_TYPES.includes(f.type);
-    const bad = f && !video && !["image/png", "image/jpeg"].includes(f.type) ? `${f.name} is not a PNG/JPG screenshot or an MP4/WebM/MOV video.`
-      : f && f.size > (video ? MAX_VID : MAX_IMG) ? `${f.name} is larger than ${video ? 80 : 15} MB.` : null;
-    if (bad) {
-      setFile(null);
-      setUrl(null);
-      setLocal("IDLE");
-      setErr(bad);
-      return;
+  const patch = (key: string, p: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
+
+  const loadHistory = useCallback(() => {
+    api.runs().then((r) => { setHistory(r); setHistoryErr(null); }).catch((e: Error) => setHistoryErr(e.message));
+  }, []);
+  useEffect(() => { if (dockOpen) loadHistory(); }, [dockOpen, loadHistory]);
+
+  const add = (list: FileList | null) => {
+    if (!list || sending) return;
+    const bad: string[] = [];
+    const ok: Item[] = [];
+    for (const f of Array.from(list)) {
+      const why = rejectReason(f);
+      if (why) bad.push(why);
+      else ok.push({ key: `${f.name}-${f.size}-${f.lastModified}-${Math.random()}`, file: f, url: URL.createObjectURL(f), video: VIDEO_TYPES.includes(f.type), status: "queued", pct: 0 });
     }
-    setFile(f);
-    setUrl(f ? URL.createObjectURL(f) : null);
-    setLocal(f ? "INPUT_SELECTED" : "IDLE");
+    // a new pick replaces the finished / failed list from the previous batch
+    const keep = items.filter((x) => x.status === "queued");
+    const next = [...keep, ...ok];
+    if (next.length > MAX_FILES) bad.push(`Up to ${MAX_FILES} files at a time: ${next.length - MAX_FILES} not added.`);
+    for (const x of items) if (!keep.includes(x)) URL.revokeObjectURL(x.url);
+    setItems(next.slice(0, MAX_FILES));
+    setErrs(bad);
+    setTaps([]);
+    setFrameInfo(null);
+    setLocal(next.length ? "INPUT_SELECTED" : "IDLE");
   };
+
+  const drop = (key: string) => setItems((xs) => {
+    const x = xs.find((i) => i.key === key);
+    if (x) URL.revokeObjectURL(x.url);
+    const rest = xs.filter((i) => i.key !== key);
+    if (!rest.length) setLocal("IDLE");
+    return rest;
+  });
 
   const tap = (e: React.MouseEvent<HTMLImageElement>) => {
     const img = imgRef.current;
@@ -72,25 +116,41 @@ export function Dock({ onStarted, busy, health, needTaps }: { onStarted: (runId:
     setTaps((t) => (t.length >= 2 ? [[x, y]] : [...t, [x, y]]));
   };
 
+  /** Send the queued files one at a time; wait for each run to end before the next, so runs never compete. */
   const run = async () => {
-    if (!file) return;
+    const queue = items.filter((x) => x.status === "queued");
+    if (!queue.length) return;
     setSending(true);
-    setErr(null);
-    setLocal("VALIDATING");
-    try {
-      const r = await api.startRun(file, th, taps.length === 2 ? taps : null);
-      if (r.source) setFrameInfo(`Analysing frame ${r.source.frame_index}${r.source.time_s != null ? ` (${r.source.time_s.toFixed(1)} s)` : ""}, the sharpest of ${r.source.frames_sampled} sampled.`);
-      onStarted(r.run_id, isVideo ? "" : url!);
-      setDock(false);
-    } catch (e) {
-      setErr(String((e as Error).message));
-      setLocal("INPUT_SELECTED");
-    } finally {
-      setSending(false);
+    setErrs([]);
+    let first = true;
+    for (const it of queue) {
+      setLocal("VALIDATING");
+      patch(it.key, { status: "uploading", pct: 0 });
+      try {
+        const r = await api.startRun(it.file, th, single?.key === it.key && taps.length === 2 ? taps : null, (pct) => patch(it.key, { pct }));
+        patch(it.key, { status: "running", pct: 100, runId: r.run_id });
+        if (r.source) {
+          const info = `${it.file.name}: frame ${r.source.frame_index}${r.source.time_s != null ? ` (${r.source.time_s.toFixed(1)} s)` : ""}, the sharpest of ${r.source.frames_sampled} sampled.`;
+          setFrameInfo(info);
+          patch(it.key, { msg: info });
+        }
+        if (first) {
+          onStarted(r.run_id, it.video ? "" : it.url);
+          first = false;
+        }
+        const end = await api.waitRun(r.run_id);
+        patch(it.key, { status: end.status === "finished" ? "finished" : "error", msg: end.error ?? undefined });
+      } catch (e) {
+        patch(it.key, { status: "error", msg: String((e as Error).message) });
+        if (first) setLocal("INPUT_SELECTED");
+      }
+      loadHistory();
     }
+    setSending(false);
   };
 
-  const tapsVisible = !!url && !isVideo && (showTaps || !!needTaps);
+  const queued = items.filter((x) => x.status === "queued").length;
+  const tapsVisible = !!single && !single.video && single.status === "queued" && (showTaps || !!needTaps);
 
   return (
     <>
@@ -106,11 +166,11 @@ export function Dock({ onStarted, busy, health, needTaps }: { onStarted: (runId:
             {tapsVisible && (
               <div className="dock-taps">
                 <p>
-                  {needTaps ? <b className="err">Scout could not find the grid by itself ({needTaps.replace("NeedTwoTap: ", "")}). </b> : null}
+                  {needTaps ? <b className="err">ARCHER could not find the grid by itself ({needTaps.replace("NeedTwoTap: ", "")}). </b> : null}
                   Click the grass area's <b>top corner</b>, then its <b>right corner</b> ({taps.length}/2).
                 </p>
                 <div className="tapbox">
-                  <img ref={imgRef} src={url!} alt="your screenshot" onClick={tap} />
+                  <img ref={imgRef} src={single!.url} alt="your screenshot" onClick={tap} />
                   {taps.map(([x, y], i) => {
                     const img = imgRef.current;
                     if (!img) return null;
@@ -119,51 +179,103 @@ export function Dock({ onStarted, busy, health, needTaps }: { onStarted: (runId:
                 </div>
               </div>
             )}
+            {showHistory && (
+              <div className="dock-history">
+                <div className="dh-head"><b>Analysis history</b><button onClick={loadHistory}>refresh</button><button onClick={() => setShowHistory(false)}>×</button></div>
+                {historyErr && <p className="err">Could not read the run list: {historyErr}</p>}
+                {history && !history.length && <p className="hint">No runs recorded yet.</p>}
+                {history && history.length > 0 && (
+                  <ul>
+                    {history.slice(0, 12).map((r) => (
+                      <li key={r.run_id}>
+                        <button onClick={() => onOpenRun(r.run_id)} title="Open this run's analysis page">
+                          <span className="mono">{r.run_id}</span>
+                          <span className={`dh-st ${r.status}`}>{r.status}</span>
+                          <span>{r.started_at ? new Date(r.started_at).toLocaleString() : ""}</span>
+                          {r.receipt_hash && <span className="dh-rc" title={r.receipt_hash}>receipt</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
             <div className="dock-title"><CloudIcon /> UPLOAD BATTLE FOOTAGE</div>
             <div className="dock-frame">
-              {!file ? (
+              {!items.length ? (
                 <label
                   className={`dropzone${drag ? " over" : ""}`}
                   onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
                   onDragLeave={() => setDrag(false)}
-                  onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0] ?? null); }}
+                  onDrop={(e) => { e.preventDefault(); setDrag(false); add(e.dataTransfer.files); }}
                 >
-                  <input type="file" accept={ACCEPT} onChange={(e) => pick(e.target.files?.[0] ?? null)} />
+                  <input type="file" accept={ACCEPT} multiple onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
                   <FilmIcon />
-                  <span className="dz-main">Drop your screenshot or gameplay recording here</span>
-                  <span className="dz-sub">PNG · JPG · MP4 · MOV · WEBM</span>
+                  <span className="dz-main">Drop your screenshots or gameplay recordings here</span>
+                  <span className="dz-sub">PNG · JPG · MP4 · MOV · WEBM · up to {MAX_FILES} files</span>
                 </label>
               ) : (
-                <div className="dock-row">
-                  {isVideo ? <video className="thumb" src={url!} muted /> : <img className="thumb" src={url!} alt="" />}
-                  <div className="fname"><b>{file.name}</b><span>{isVideo ? "gameplay video" : "screenshot"} · {(file.size / 1024 / 1024).toFixed(1)} MB</span></div>
-                  <label className="th">
-                    Town Hall
-                    <select value={th} onChange={(e) => setTh(Number(e.target.value))}>
-                      {Array.from({ length: 9 }, (_, i) => 9 + i).map((n) => <option key={n} value={n}>{n}</option>)}
-                    </select>
-                  </label>
-                  {!isVideo && <button onClick={() => setShowTaps(!showTaps)}>{tapsVisible ? "Hide corners" : `Corners ${taps.length}/2`}</button>}
+                <div className="dock-files"
+                  onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+                  onDrop={(e) => { e.preventDefault(); setDrag(false); add(e.dataTransfer.files); }}>
+                  {items.map((it) => (
+                    <div key={it.key} className={`dock-row st-${it.status}`}>
+                      {it.video ? <video className="thumb" src={it.url} muted controls={!!single} preload="metadata" /> : <img className="thumb" src={it.url} alt="" />}
+                      <div className="fname">
+                        <b>{it.file.name}</b>
+                        <span>
+                          {it.video ? "gameplay video" : "screenshot"} · {(it.file.size / 1024 / 1024).toFixed(1)} MB · {STATUS_TEXT[it.status]}
+                          {it.status === "uploading" && ` ${it.pct}%`}
+                          {it.runId && <> · <button className="linkish" onClick={() => onOpenRun(it.runId!)}>{it.runId}</button></>}
+                        </span>
+                        {(it.status === "uploading" || it.status === "running") && (
+                          <i className="dock-bar"><i style={{ width: `${it.status === "running" ? 100 : it.pct}%` }} className={it.status === "running" ? "busy" : ""} /></i>
+                        )}
+                        {it.msg && it.status === "error" && <span className="err-inline">{it.msg}</span>}
+                      </div>
+                      {it.status === "error" && !sending && <button className="linkish" onClick={() => { patch(it.key, { status: "queued", pct: 0, msg: undefined, runId: undefined }); setTaps([]); setShowTaps(true); }} title="Queue this file again; with one file queued you can give the two grid corners">retry</button>}
+                      {it.status === "queued" && !sending && <button className="ghost x" onClick={() => drop(it.key)} title="Remove from the list">×</button>}
+                    </div>
+                  ))}
+                  <div className="dock-opts">
+                    <label className="th">
+                      Town Hall
+                      <select value={th} onChange={(e) => setTh(Number(e.target.value))} disabled={sending}>
+                        {Array.from({ length: 9 }, (_, i) => 9 + i).map((n) => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                    {single && !single.video && single.status === "queued" && <button onClick={() => setShowTaps(!showTaps)}>{tapsVisible ? "Hide corners" : `Corners ${taps.length}/2`}</button>}
+                    {items.length > 1 && <span className="hint-inline">Files are analysed one after another; corner taps work when one screenshot is queued (use retry on a file that needs them).</span>}
+                  </div>
                 </div>
               )}
               <div className="dock-actions">
                 <label className="selectbtn">
-                  <input type="file" accept={ACCEPT} onChange={(e) => pick(e.target.files?.[0] ?? null)} />
-                  + {file ? "CHANGE FILE" : "SELECT GAMEPLAY FILE"}
+                  <input type="file" accept={ACCEPT} multiple disabled={sending} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+                  + {items.length ? "ADD FILES" : "SELECT GAMEPLAY FILES"}
                 </label>
-                {file && (
+                {queued > 0 && (
                   <button className="launch" disabled={sending || busy} onClick={run}>
-                    {sending ? "VALIDATING…" : busy ? "RUN IN PROGRESS…" : "START ANALYSIS"}
+                    {sending ? "SENDING…" : busy ? "RUN IN PROGRESS…" : queued > 1 ? `ANALYSE ${queued} FILES` : "START ANALYSIS"}
                   </button>
                 )}
               </div>
               <button className="ghost hide" onClick={() => setDock(false)} title="Hide the upload console">▾</button>
             </div>
-            {err && <p className="err">Could not start: {err}</p>}
-            {isVideo && !frameInfo && <p className="hint">Video: the backend samples it and analyses the sharpest frame; the frame it used is written to the Proof Ledger.</p>}
+            {errs.map((e) => <p key={e} className="err">{e}</p>)}
+            {items.some((x) => x.video) && !frameInfo && <p className="hint">Video: the backend samples it and analyses the sharpest frame; the frame it used is written to the Proof Ledger.</p>}
             {frameInfo && <p className="hint">{frameInfo}</p>}
+            <p className="hint">
+              Click any agent station to see its profile · <button className="linkish" onClick={() => setShowHistory(!showHistory)}>history{history ? ` (${history.length})` : ""}</button>
+              {replays.length > 0 && onReplay && (
+                <> · <select className="replaysel" value="" onChange={(e) => e.target.value && onReplay(e.target.value)}>
+                  <option value="">watch a recorded run…</option>
+                  {replays.map((r) => <option key={r.file} value={r.file}>{r.label}</option>)}
+                </select></>
+              )}
+            </p>
             <p className="hint" title={health ?? ""}>
-              {health ? health.replace(/ · missing keys:.*$/, " · API keys missing: local model, claims stay disputed") : "Checking the backend…"}
+              {health ? health.replace(/ · missing keys:.*$/, " · API keys missing: local model, claims stay disputed") : "Checking the backend…"} · The base on the island is an illustrative layout
             </p>
           </motion.div>
         )}

@@ -33,7 +33,7 @@ def _run_image(ledger, run_id):
     row = ledger.db.execute("SELECT body FROM ledger WHERE run_id=? AND kind='image' ORDER BY seq DESC LIMIT 1",
                             (run_id,)).fetchone()
     if row is None:
-        raise CorrectionError("this run has no Scout result to correct")
+        raise CorrectionError("this run has no ARCHER (Scout) result to correct")
     return json.loads(row["body"])
 
 

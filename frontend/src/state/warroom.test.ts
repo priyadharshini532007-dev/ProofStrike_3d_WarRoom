@@ -188,9 +188,9 @@ describe("live feed", () => {
     const s = feed(initialState(), fullRun());
     const titles = s.feed.map((f) => f.title);
     expect(titles[0]).toMatch(/^Run R-20261204-0009 started/);
-    expect(titles.some((t) => t.startsWith("Scout read the screenshot: 1 buildings"))).toBe(true);
-    expect(titles.some((t) => t.startsWith("Critic objects to C-001"))).toBe(true);
-    expect(titles.some((t) => t === "Chief Reviewer: C-001 STRUCK")).toBe(true);
+    expect(titles.some((t) => t.startsWith("ARCHER read the screenshot: 1 buildings"))).toBe(true);
+    expect(titles.some((t) => t.startsWith("GUARDIAN objects to C-001"))).toBe(true);
+    expect(titles.some((t) => t === "SENTINEL: C-001 STRUCK")).toBe(true);
     expect(titles.at(-1)).toBe("You approved the plan");
     expect(s.feed.every((f) => !f.title.startsWith("ledger"))).toBe(true);
     expect(s.feed.map((f) => f.seq)).toEqual([...s.feed.map((f) => f.seq)].sort((a, b) => a - b));

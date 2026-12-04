@@ -46,6 +46,7 @@ from pydantic import BaseModel
 from agents.llm import LLM
 from agents.loop import RunInputs, run_pipeline
 from app import corrections as CORR
+from app.agent_stats import make_router as make_agents_router
 from app.events import EventBus, EventError, RUN_ID_RE, make_router
 from core.ledger import PROOF_WORDING, Ledger
 from eval.baseline_chatbot import baseline as run_baseline
@@ -98,6 +99,7 @@ def create_app(store_dir: Optional[Path] = None, llm: Optional[LLM] = None, dete
                        allow_methods=["*"], allow_headers=["*"])
     app.state.bus, app.state.rules, app.state.ledger = bus, rules, ledger
     app.include_router(make_router(bus), prefix="/api")
+    app.include_router(make_agents_router(ledger), prefix="/api")
 
     @app.get("/api/health")
     def health():

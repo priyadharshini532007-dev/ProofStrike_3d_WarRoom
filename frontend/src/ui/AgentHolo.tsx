@@ -15,13 +15,7 @@ import { agentName, claimText } from "../state/narrate";
 import { claimShown, visibleClaims, type WarRoomState } from "../state/warroom";
 import { AGENT_COLOR, VERDICT_COLOR } from "../three/colors";
 
-const ROLE: Record<AgentKey, string> = {
-  scout: "Reads the screenshot · places buildings on the 44×44 grid · draws defence ranges",
-  tactician: "Proposes typed attack claims that cite recorded facts",
-  critic: "Checks claims against the Rules Pack and an approximate path model",
-  reviewer: "Recomputes every claim in code · asks a second model · gives the verdict",
-  ledger: "Hash-chains every record · seals the receipt · verifies the chain",
-};
+import { ROLES } from "./roles";
 
 export function AgentHolo({ agent, state, imgUrl, revisiting, onClose }: { agent: AgentKey | null; state: WarRoomState; imgUrl: string | null; revisiting: boolean; onClose: () => void }) {
   return (
@@ -42,7 +36,7 @@ export function AgentHolo({ agent, state, imgUrl, revisiting, onClose }: { agent
             <span className="status">{state.agents[agent].status}{state.agents[agent].stage ? ` · ${state.agents[agent].stage}` : ""}</span>
             {revisiting && <button onClick={onClose}>close</button>}
           </div>
-          <p className="role">{ROLE[agent]}</p>
+          <p className="role">{ROLES[agent].short}</p>
           <div className="holo-body">
             {agent === "scout" && <ScoutView state={state} imgUrl={imgUrl} />}
             {agent === "tactician" && <TacticianView state={state} />}
@@ -227,29 +221,29 @@ function LedgerView({ state }: { state: WarRoomState }) {
   );
 }
 
-/* ------------------------------------------------------------------ pipeline rail */
+/* ------------------------------------------------------------------ agent cards (analysis page) */
 
 const ALL: AgentKey[] = ["scout", "tactician", "critic", "reviewer", "ledger"];
 
-/** The five agents in the order the backend actually activated them (then the ones not reached yet). Status comes from
- * the reducer; clicking an agent revisits it (camera + its panel). */
-export function AgentRail({ state, active, onPick }: { state: WarRoomState; active: AgentKey | null; onPick: (a: AgentKey) => void }) {
+/** One card per agent, in the order the backend actually activated them (then the ones not reached yet). Status and
+ * stage come from the reducer; the card also says what the agent does. Click a card to see that agent's work. */
+export function AgentCards({ state, active, onPick }: { state: WarRoomState; active: AgentKey | null; onPick: (a: AgentKey) => void }) {
   const order = [...state.visited, ...ALL.filter((a) => !state.visited.includes(a))];
   return (
-    <nav className="rail">
+    <nav className="agentcards">
       {order.map((a, i) => {
         const st = state.agents[a].status;
         return (
-          <span key={a} className="rail-step">
-            {i > 0 && <i className={`rail-link${state.agents[order[i - 1]].status === "done" ? " on" : ""}`} />}
-            <button className={`rail-agent st-${st}${a === active ? " active" : ""}`} style={{ ["--accent" as string]: AGENT_COLOR[a] }} onClick={() => onPick(a)}>
-              <span className="n">{i + 1}</span>
-              <span className="nm">{agentName(a)}</span>
-              <span className="s">{st === "working" ? state.agents[a].stage ?? "working" : st}</span>
-            </button>
-          </span>
+          <button key={a} className={`agentcard st-${st}${a === active ? " active" : ""}`} style={{ ["--accent" as string]: AGENT_COLOR[a] }} onClick={() => onPick(a)}>
+            <span className="n">{i + 1}</span>
+            <span className="nm">{ROLES[a].name}</span>
+            <span className="rl">{ROLES[a].short}</span>
+            <span className="s">{st === "working" ? `working · ${state.agents[a].stage ?? "…"}` : st === "done" ? `done · ${state.agents[a].outputs ?? 0} outputs` : st}</span>
+          </button>
         );
       })}
     </nav>
   );
 }
+
+/* ------------------------------------------------------------------ role card (cover page) */
