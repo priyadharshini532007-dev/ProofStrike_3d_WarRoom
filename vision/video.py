@@ -17,12 +17,15 @@ from __future__ import annotations
 import hashlib
 import os
 import tempfile
+import time
 
 import cv2
 import numpy as np
 
 MAX_BYTES = 80 * 1024 * 1024
 SAMPLES = 24
+MAX_SIDE = 4096            # pixels per frame side: a larger frame is refused before any is decoded
+DECODE_BUDGET_S = 20.0    # wall-clock budget for sampling; past it, the frames read so far are used (and said so)
 
 
 class VideoError(ValueError):
@@ -37,6 +40,30 @@ def sharpness(frame: np.ndarray) -> float:
 
 
 TRACK_FRAMES = 8
+
+
+def _sample(cap, idxs: list[int], keep: bool):
+    """Read the frames at `idxs` and keep the sharpest; stops early (after at least one frame) at the decode budget.
+    Returns (best (sharpness, index, frame) or None, frames read, kept frames when `keep`, whether the budget hit)."""
+    best = None
+    read = 0
+    kept: list[tuple[int, np.ndarray]] = []
+    started, budget_hit = time.monotonic(), False
+    for i in idxs:
+        if read and time.monotonic() - started > DECODE_BUDGET_S:   # always at least one frame
+            budget_hit = True
+            break
+        cap.set(cv2.CAP_PROP_POS_FRAMES, i)
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            continue
+        read += 1
+        if keep:                                  # frames are held in memory only when tracking needs them
+            kept.append((i, frame))
+        s = sharpness(frame)
+        if best is None or s > best[0]:
+            best = (s, i, frame)
+    return best, read, kept, budget_hit
 
 
 def best_frame(data: bytes, samples: int = SAMPLES, keep_frames: int = 0) -> tuple[bytes, dict]:
@@ -58,21 +85,12 @@ def best_frame(data: bytes, samples: int = SAMPLES, keep_frames: int = 0) -> tup
             fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
             if total <= 0:
                 raise VideoError("the video has no readable frames")
+            w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+            if w > MAX_SIDE or h > MAX_SIDE:
+                raise VideoError(f"video frames are {w}x{h} pixels; at most {MAX_SIDE} pixels a side")
             n = max(1, min(samples, total))
             idxs = sorted({round(i * (total - 1) / max(1, n - 1)) for i in range(n)})
-            best = None
-            read = 0
-            kept: list[tuple[int, np.ndarray]] = []
-            for i in idxs:
-                cap.set(cv2.CAP_PROP_POS_FRAMES, i)
-                ok, frame = cap.read()
-                if not ok or frame is None:
-                    continue
-                read += 1
-                kept.append((i, frame))
-                s = sharpness(frame)
-                if best is None or s > best[0]:
-                    best = (s, i, frame)
+            best, read, kept, budget_hit = _sample(cap, idxs, keep_frames > 0)
         finally:
             cap.release()
     finally:
@@ -95,7 +113,8 @@ def best_frame(data: bytes, samples: int = SAMPLES, keep_frames: int = 0) -> tup
         "frame_index": int(i),
         "time_s": round(i / fps, 3) if fps > 0 else None,
         "sharpness": round(s, 2),
-        "method": f"sharpest of {read} evenly sampled frames (variance of Laplacian)",
+        "method": f"sharpest of {read} evenly sampled frames (variance of Laplacian)"
+                  + (f"; sampling stopped at the {DECODE_BUDGET_S:.0f} s decode budget" if budget_hit else ""),
     }
     if keep_frames > 0 and kept:
         step = max(1, len(kept) // keep_frames)

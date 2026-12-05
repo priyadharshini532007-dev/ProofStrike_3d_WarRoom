@@ -14,7 +14,7 @@ Controls are listed in [SECURITY.md](../SECURITY.md); this file is about finding
 | 7 | Low | `POST /api/ledger/verify` with a run id appends a line without a session (rate limited) | Fixed: needs a session, and the run's owner |
 | 8 | Low | `POST /api/account` calls the official API without a session (rate limited) | Fixed: needs a session |
 | 9 | Low | Rate limits live in memory and are keyed by cookie or IP, so a client can reset them by dropping the cookie | Fixed: keyed by IP (`test_rate_limit_is_not_reset_by_dropping_the_cookie`); still in memory, per process |
-| 10 | Low | Video decoding has a size limit but no decode time or frame budget review | Open |
+| 10 | Low | Video decoding had a size limit but no frame-size or time budget: a crafted clip with huge frames could hold gigabytes in memory | Fixed: frames larger than 4096 px a side are refused before decoding, sampling stops at a 20 s budget (said in the provenance), frames are kept only when tracking needs them (`test_oversized_frames_are_refused_before_decoding`, `test_decoding_stops_at_the_time_budget_and_says_so`) |
 | 11 | Medium | Signing out only deleted the cookie: a copied cookie stayed valid for 14 days | Fixed: signing out bumps the profile's session generation (`test_signing_out_ends_the_session_everywhere`) |
 | 12 | Low | Profiles made before passphrases existed are claimed by whoever signs in to them first | Open, migration only: new profiles always have a passphrase |
 | 13 | Medium | pillow 12.1.1 and python-multipart 0.0.22 had known vulnerabilities (`pip-audit`: 87 advisories) | Fixed in `requirements.txt` (pillow 13.0.0, python-multipart 0.0.31); CI's `pip-audit` checks it |

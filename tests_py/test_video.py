@@ -28,6 +28,19 @@ def test_best_frame_picks_the_sharpest(tmp_path):
     assert cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR).shape == (240, 320, 3)
 
 
+def test_oversized_frames_are_refused_before_decoding(tmp_path, monkeypatch):
+    monkeypatch.setattr("vision.video.MAX_SIDE", 200)             # the test clip is 320 x 240
+    with pytest.raises(VideoError, match="at most 200 pixels"):
+        best_frame(make_video(tmp_path))
+
+
+def test_decoding_stops_at_the_time_budget_and_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr("vision.video.DECODE_BUDGET_S", -1.0)     # already over budget after the first frame
+    _, src = best_frame(make_video(tmp_path), samples=12)
+    assert src["frames_sampled"] == 1
+    assert "decode budget" in src["method"]
+
+
 def test_bad_videos_are_refused():
     with pytest.raises(VideoError):
         best_frame(b"")
