@@ -83,8 +83,8 @@ def test_not_finished_and_no_facts(client):
 
 def test_profiles_and_worlds_edges(client, monkeypatch):
     pid = client.get("/api/session").json()["profile"]["id"]
-    assert client.post("/api/session", json={"profile_id": pid}).status_code == 200
-    assert client.post("/api/session", json={"profile_id": "P-nope"}).status_code == 404
+    assert client.post("/api/session", json={"profile_id": pid, "passphrase": "test-passphrase"}).status_code == 200
+    assert client.post("/api/session", json={"profile_id": "P-nope", "passphrase": "test-passphrase"}).status_code == 404
     assert client.post("/api/session", json={}).status_code == 422
     assert client.get("/api/worlds/W-nope").status_code == 404
     me = client.post("/api/worlds", json={"name": "me", "role": "player", "source": "plan", "hall": 3}).json()["world"]["id"]

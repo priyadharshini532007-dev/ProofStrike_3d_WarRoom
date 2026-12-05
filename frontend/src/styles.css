@@ -488,3 +488,4 @@ input { font: inherit; color: var(--text); background: #0A1628; border: 1px soli
 
 /* links on the dark ground: the browser default blue is about 2:1 here; this is above 4.5:1. Zero specificity, so any class still wins. */
 :where(a) { color: #9FDDF0; }
+.pdlg-list button[aria-pressed="true"] { border-color: var(--you); }

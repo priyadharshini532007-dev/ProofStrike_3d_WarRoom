@@ -28,10 +28,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from jsonschema import Draft202012Validator
 
+from app.ownership import owner_of, owners, require_owner, visible
 from core.canonical import canonical_json
 from core.ledger import Ledger, now_iso
 
@@ -173,13 +174,16 @@ class EventBus:
 
 # ---------------------------------------------------------------- HTTP routes
 
-def make_router(bus: EventBus) -> APIRouter:
+def make_router(bus: EventBus, require_profile) -> APIRouter:
     router = APIRouter()
 
     @router.get("/stream")
-    async def stream(request: Request, run_id: str | None = None, after: int = 0):
+    async def stream(request: Request, run_id: str | None = None, after: int = 0,
+                     prof: dict = Depends(require_profile)):
         if run_id is not None and not RUN_ID_RE.match(run_id):
             raise HTTPException(400, "bad run_id")
+        if run_id is not None:
+            require_owner(bus.ledger, run_id, prof)
         q = bus.subscribe(run_id)
 
         async def gen():
@@ -199,6 +203,8 @@ def make_router(bus: EventBus) -> APIRouter:
                     except TimeoutError:
                         yield f": hb {now_iso()}\n\n"
                         continue
+                    if run_id is None and owner_of(bus.ledger, env["run_id"]) not in (None, prof["id"]):
+                        continue                  # the all-runs stream carries only runs this profile may read
                     if last is not None and env["run_id"] == run_id and env["seq"] <= last:
                         continue                  # already sent during catch-up
                     yield sse_format(env)
@@ -209,15 +215,17 @@ def make_router(bus: EventBus) -> APIRouter:
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @router.get("/runs")
-    def runs():
-        return {"runs": bus.ledger.runs()}
+    def runs(prof: dict = Depends(require_profile)):
+        owned = owners(bus.ledger)
+        return {"runs": [r for r in bus.ledger.runs() if visible(owned, r["run_id"], prof["id"])]}
 
     @router.get("/runs/{run_id}/events")
-    def run_events(run_id: str, after: int = Query(0, ge=0)):
+    def run_events(run_id: str, after: int = Query(0, ge=0), prof: dict = Depends(require_profile)):
         if not RUN_ID_RE.match(run_id):
             raise HTTPException(400, "bad run_id")
         if bus.ledger.run(run_id) is None:
             raise HTTPException(404, "unknown run")
+        require_owner(bus.ledger, run_id, prof)
         return {"run_id": run_id, "after": after, "events": bus.ledger.events(run_id, after)}
 
     return router

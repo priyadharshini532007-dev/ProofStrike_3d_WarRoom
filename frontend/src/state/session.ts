@@ -3,7 +3,7 @@
  * cookie the browser sends automatically; this store only mirrors who is signed in and whether the dialog is open.
  */
 import { create } from "zustand";
-import { api, type Profile } from "../api";
+import { api, type Profile, type SignIn } from "../api";
 
 interface SessionState {
   profile: Profile | null;
@@ -11,7 +11,7 @@ interface SessionState {
   dialog: boolean;
   setDialog: (v: boolean) => void;
   refresh: () => Promise<void>;
-  signIn: (b: { name?: string; player_tag?: string; profile_id?: string }) => Promise<void>;
+  signIn: (b: SignIn) => Promise<void>;
   signOut: () => Promise<void>;
 }
 

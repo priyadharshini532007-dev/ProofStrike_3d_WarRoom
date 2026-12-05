@@ -25,7 +25,10 @@ def synth(fit: G.GridFit, items, height=20.0):
 
 TRUE = G.GridFit(origin=(800.0, 120.0), u=(16.0, 12.0), v=(-16.0, 12.0), score=1, method="two_tap")
 ITEMS = [("town_hall", (20, 20)), ("cannon", (10, 12)), ("air_defense", (30, 14)), ("inferno_tower", (18, 30)),
-         ("archer_tower", (25, 8)), ("cannon", (33, 30))]
+         ("archer_tower", (25, 8)), ("cannon", (33, 30)), ("cannon", (6, 24)), ("air_defense", (14, 20)),
+         ("inferno_tower", (27, 22)), ("archer_tower", (12, 34)), ("cannon", (22, 36)), ("air_defense", (36, 20)),
+         ("archer_tower", (19, 6)), ("inferno_tower", (31, 37))]
+IDEAL = {cls: (1.0, 0.0) for cls in SIZES}          # synthetic boxes span the whole footprint and touch its bottom
 
 
 def test_tile_mapping_roundtrip():
@@ -41,16 +44,17 @@ def test_place_with_known_fit():
 
 def test_fit_and_fallback():
     dets = synth(TRUE, ITEMS)
-    fit = G.auto_fit(dets, SIZES)
-    assert fit.method == "auto_ransac" and fit.score >= G.FIT_MIN
+    fit = G.auto_fit(dets, SIZES, calib=IDEAL)
+    assert fit.method == "auto_lattice" and fit.score >= G.FIT_MIN
     assert fit.u[0] == pytest.approx(16.0, rel=0.02)
     # relative positions are recovered exactly (absolute offset is unknowable from buildings alone)
-    placed = [G.place(d["box_px"], SIZES[d["cls"]], fit) for d in dets]
+    placed = [G.place(d["box_px"], SIZES[d["cls"]], fit, d["cls"]) for d in dets]
     dx = placed[0][0] - 20
     dy = placed[0][1] - 20
     assert all((p[0] - dx, p[1] - dy) == d["true"] for p, d in zip(placed, dets))
     # too few boxes -> no auto fit -> two-tap fallback
-    assert G.auto_fit(dets[:2], SIZES) is None
+    assert G.auto_fit(dets[:G.MIN_BOXES - 1], SIZES, calib=IDEAL) is None
+    assert G.auto_fit(dets, SIZES, calib={}) is None          # nothing known about these sprites: ask for taps
     tap = G.two_tap(TRUE.tile_to_px(0, 0), TRUE.tile_to_px(44, 0))
     assert tap.method == "two_tap" and tap.u == pytest.approx(TRUE.u)
     assert [G.place(d["box_px"], SIZES[d["cls"]], tap) for d in dets] == [d["true"] for d in dets]
@@ -60,11 +64,40 @@ def test_fit_and_fallback():
 
 def test_noisy_boxes_lower_score():
     dets = synth(TRUE, ITEMS)
-    for d in dets[:3]:
+    clean = G.auto_fit(dets, SIZES, calib=IDEAL).score
+    for i, d in enumerate(dets):
         x0, y0, x1, y1 = d["box_px"]
-        d["box_px"] = (x0, y0, x1 + 40, y1)            # badly sized boxes
-    fit = G.auto_fit(dets, SIZES)
-    assert fit.score < 1.0
+        shift = (i % 5 - 2) * 3.0                                      # jittered boxes
+        d["box_px"] = (x0 + shift, y0, x1 + shift, y1 + shift)
+    assert G.auto_fit(dets, SIZES, calib=IDEAL).score < clean
+
+
+def test_sprites_narrower_than_their_footprint_and_lifted_above_it():
+    calib = {"town_hall": (0.69, -0.32), "cannon": (0.73, 0.0), "air_defense": (0.56, -0.67),
+             "inferno_tower": (0.67, 0.19), "archer_tower": (0.6, -0.5)}
+    dets = synth(TRUE, ITEMS)
+    for d in dets:
+        x0, y0, x1, y1 = d["box_px"]
+        share, lift = calib[d["cls"]]
+        half, foot = (x1 - x0) / 2, y1 + lift * TRUE.u[1]
+        d["box_px"] = ((x0 + x1) / 2 - half * share, y0, (x0 + x1) / 2 + half * share, foot)
+    fit = G.auto_fit(dets, SIZES, calib=calib)
+    assert fit.score > 0.99 and fit.u[0] == pytest.approx(16.0, rel=0.002)
+    placed = [G.place(d["box_px"], SIZES[d["cls"]], fit, d["cls"]) for d in dets]
+    offsets = {(p[0] - d["true"][0], p[1] - d["true"][1]) for p, d in zip(placed, dets)}
+    assert len(offsets) == 1
+
+
+def test_a_base_wider_than_the_grid_is_not_accepted():
+    dets = synth(TRUE, ITEMS)
+    x0, y0, x1, y1 = dets[0]["box_px"]
+    dets[0]["box_px"] = (x0 + 16 * 80, y0, x1 + 16 * 80, y1)           # a false positive far outside the village
+    assert G.auto_fit(dets, SIZES, calib=IDEAL).score == 0.0
+
+
+def test_calibration_file_covers_every_detector_class():
+    calib = G.calibration()
+    assert len(calib) == 13 and all(0.3 < width < 1.0 and -2.0 < lift < 1.0 for width, lift in calib.values())
 
 
 def test_ranges():

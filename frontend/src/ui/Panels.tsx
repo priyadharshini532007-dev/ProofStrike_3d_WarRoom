@@ -148,7 +148,7 @@ export function ReceiptPanel({ state, replayLedger, live }: { state: WarRoomStat
     setErr(null);
     try {
       const lines = replayLedger ?? (await api.ledgerLines()).lines;
-      setRes(await verifyChain(lines));
+      setRes(await verifyChain(lines, !replayLedger));
       if (live && state.runId) await api.verifyServer(state.runId); // the server's own check also lands as a ledger.verify event
     } catch (e) {
       setErr(String((e as Error).message));
@@ -165,7 +165,7 @@ export function ReceiptPanel({ state, replayLedger, live }: { state: WarRoomStat
       <button disabled={busy || (!replayLedger && !live)} onClick={verify}>{busy ? "Recomputing…" : "Verify in this browser"}</button>
       {res && (
         <p className={res.ok ? "ok" : "bad"}>
-          {res.ok ? `Chain intact: ${res.checked} lines recomputed here, head ${res.head?.slice(0, 12)}…` : `Chain BROKEN at line ${res.broken_at}: ${res.reason}`}
+          {res.ok ? `Chain intact: ${res.checked - (res.hidden ?? 0)} lines recomputed here${res.hidden ? `, ${res.hidden} of other profiles checked by their links only` : ""}, head ${res.head?.slice(0, 12)}…` : `Chain BROKEN at line ${res.broken_at}: ${res.reason}`}
         </p>
       )}
       {err && <p className="err">{err}</p>}

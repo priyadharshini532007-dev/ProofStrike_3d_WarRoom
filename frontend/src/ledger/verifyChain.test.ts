@@ -36,6 +36,16 @@ describe("verifyChain", () => {
     expect(r).toMatchObject({ ok: false, broken_at: lines[5].seq });
   });
 
+  it("checks only the links of another profile's hidden lines, and only when allowed", async () => {
+    const lines = structuredClone(replay.ledger);
+    const { seq, prev_hash, hash } = lines[4];
+    lines[4] = { seq, prev_hash, hash, redacted: true };
+    expect(await verifyChain(lines, true)).toMatchObject({ ok: true, hidden: 1, checked: lines.length });
+    expect(await verifyChain(lines)).toMatchObject({ ok: false, broken_at: seq });
+    lines[4] = { ...lines[4], hash: "f".repeat(64) };
+    expect((await verifyChain(lines, true)).ok).toBe(false);
+  });
+
   it("finds a removed line", async () => {
     const lines = structuredClone(replay.ledger);
     lines.splice(3, 1);

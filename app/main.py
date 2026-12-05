@@ -47,7 +47,7 @@ from app import corrections as CORR
 from app.agent_stats import make_router as make_agents_router
 from app.events import RUN_ID_RE, EventBus, EventError, make_router
 from app.kb_api import make_router as make_kb_router
-from app.ownership import claim_run, require_owner
+from app.ownership import claim_run, ledger_view, owners, require_owner, visible
 from app.profiles import make_router as make_profiles_router
 from app.security import MAX_SCREENSHOT, MAX_VIDEO, RateLimit, SecurityHeaders, allowed_hosts, is_image, read_bounded
 from app.strategy_api import make_router as make_strategy_router
@@ -106,10 +106,10 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts())
     app.add_middleware(SecurityHeaders)
     app.state.bus, app.state.rules, app.state.ledger = bus, rules, ledger
-    app.include_router(make_router(bus), prefix="/api")
-    app.include_router(make_agents_router(ledger), prefix="/api")
-    app.include_router(make_kb_router(rules), prefix="/api")
     profiles_router, require_profile = make_profiles_router(ledger, Path(store_dir or ROOT / "store"))
+    app.include_router(make_router(bus, require_profile), prefix="/api")
+    app.include_router(make_agents_router(ledger, require_profile), prefix="/api")
+    app.include_router(make_kb_router(rules), prefix="/api")
     app.include_router(profiles_router, prefix="/api")
     app.include_router(make_strategy_router(ledger, bus, require_profile), prefix="/api")
     app.include_router(make_village_router(ledger, require_profile), prefix="/api")
@@ -142,7 +142,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
 
 
     @app.post("/api/account")
-    def account(req: AccountReq):
+    def account(req: AccountReq, prof: dict = Depends(require_profile)):
         try:
             res = ACC.load_player(req.tag)
         except ACC.SourceError as exc:
@@ -157,7 +157,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
                 "facts": [f.model_dump(mode="json") for f in res.facts]}
 
     @app.post("/api/account/typed")
-    def account_typed(form: dict):
+    def account_typed(form: dict, prof: dict = Depends(require_profile)):
         try:
             facts = ACC.typed_player_facts(form, ACC.FactIds())
         except (ACC.SourceError, ValueError, TypeError) as exc:      # typed by a person: a bad value is a 422, not a crash
@@ -234,9 +234,10 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
         return {"run_id": run_id, "stream": f"/api/stream?run_id={run_id}", "source": source}
 
     @app.get("/api/runs/{run_id}")
-    def run_summary(run_id: str):
+    def run_summary(run_id: str, prof: dict = Depends(require_profile)):
         if not RUN_ID_RE.match(run_id) or ledger.run(run_id) is None:
             raise HTTPException(404, "unknown run")
+        require_owner(ledger, run_id, prof)
         claims = [json.loads(r["body"]) for r in ledger.db.execute(
             "SELECT body FROM claims WHERE run_id=? ORDER BY seq", (run_id,))]
         latest = {}
@@ -248,10 +249,12 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
                 "wording": json.loads(plan["body"])["wording"] if plan else {}, "proof_wording": PROOF_WORDING}
 
     @app.get("/api/facts/{fact_id}")
-    def get_fact(fact_id: str):
+    def get_fact(fact_id: str, prof: dict = Depends(require_profile)):
         f = ledger.fact(fact_id)
         if f is None:
             raise HTTPException(404, "unknown fact")
+        if f.get("run_id"):
+            require_owner(ledger, f["run_id"], prof)
         return f
 
 
@@ -265,7 +268,9 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
 
 
     @app.post("/api/ledger/verify")
-    def verify(req: VerifyReq = VerifyReq()):
+    def verify(req: VerifyReq = VerifyReq(), prof: dict = Depends(require_profile)):
+        if req.run_id:
+            require_owner(ledger, req.run_id, prof)
         res = ledger.verify()
         if req.run_id:
             if ledger.run(req.run_id) is None:
@@ -278,15 +283,16 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
         return res
 
     @app.get("/api/receipts/{receipt_hash}/verify")
-    def receipt_verify(receipt_hash: str):
-        row = ledger.db.execute("SELECT body FROM receipts WHERE receipt_hash=?", (receipt_hash,)).fetchone()
+    def receipt_verify(receipt_hash: str, prof: dict = Depends(require_profile)):
+        row = ledger.db.execute("SELECT run_id, body FROM receipts WHERE receipt_hash=?", (receipt_hash,)).fetchone()
         if row is None:
             raise HTTPException(404, "unknown receipt")
+        require_owner(ledger, row["run_id"], prof)
         return verify_receipt(ledger, json.loads(row["body"]))
 
     @app.get("/api/ledger/lines")
-    def ledger_lines():
-        return {"lines": ledger.read_lines(), "proof_wording": PROOF_WORDING}
+    def ledger_lines(prof: dict = Depends(require_profile)):
+        return {"lines": ledger_view(ledger, prof["id"]), "proof_wording": PROOF_WORDING}
 
     @app.post("/api/runs/{run_id}/baseline")
     def baseline(run_id: str, prof: dict = Depends(require_profile)):   # it spends a model call: signed in only
@@ -333,9 +339,10 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
         return {"ok": True, "event": env}
 
     @app.get("/prep")
-    def prep():
-        runs = ledger.runs()
-        return run_summary(runs[0]["run_id"]) if runs else {"run": None, "note": "no runs yet"}
+    def prep(prof: dict = Depends(require_profile)):
+        owned = owners(ledger)
+        mine = [r for r in ledger.runs() if visible(owned, r["run_id"], prof["id"])]
+        return run_summary(mine[0]["run_id"], prof) if mine else {"run": None, "note": "no runs yet"}
 
     @app.get("/verify")
     def verify_page():

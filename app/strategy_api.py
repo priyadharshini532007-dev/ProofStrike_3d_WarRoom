@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from agents import roles as ROLE
 from agents import strategy as ST
 from agents import timing as TIM
-from app.ownership import require_owner
+from app.ownership import owners, require_owner, visible
 
 NAMES = {"scout": "ARCHER", "trapper": "MINER", "tactician": "GRAND WARDEN", "timing": "CLOCKTOWER",
          "critic": "HEADHUNTER", "reviewer": "GUARDIAN", "ledger": "SCRIBE"}
@@ -59,8 +59,10 @@ def make_router(ledger, bus, require_profile) -> APIRouter:
             "SELECT body FROM ledger WHERE run_id=? AND kind='strategy' ORDER BY seq", (run_id,))]
 
     @router.get("/strategy/model")
-    def model():
-        return {**est.state(), "calibration": calibration(est), "recent": est.recent(30),
+    def model(prof: dict = Depends(require_profile)):
+        owned = owners(ledger)
+        recent = [o for o in est.recent(30) if visible(owned, o.get("run_id"), prof["id"])]
+        return {**est.state(), "calibration": calibration(est), "recent": recent,
                 "features": ["bias", "is_air", "side_cover/100", "mean_cover/100", "defences/10", "housing/100"]}
 
     @router.post("/runs/{run_id}/outcome")
@@ -80,9 +82,10 @@ def make_router(ledger, bus, require_profile) -> APIRouter:
         return {"outcome": op, "seq": env["seq"], "ledger_hash": env["ledger_hash"]}
 
     @router.get("/runs/{run_id}/explain")
-    def explain(run_id: str):
+    def explain(run_id: str, prof: dict = Depends(require_profile)):
         if ledger.run(run_id) is None:
             raise HTTPException(404, "unknown run")
+        require_owner(ledger, run_id, prof)
         evs = ledger.events(run_id)
         by = lambda t: [e["payload"] for e in evs if e["type"] == t]          # noqa: E731
         cands = (by("strategy.candidates") or [{}])[-1]
@@ -124,9 +127,10 @@ def make_router(ledger, bus, require_profile) -> APIRouter:
                 "note": "Attack numbers come from the Proofstrike game model (original stats), not the real game."}
 
     @router.get("/runs/{run_id}/callouts")
-    def callouts(run_id: str):
+    def callouts(run_id: str, prof: dict = Depends(require_profile)):
         if ledger.run(run_id) is None:
             raise HTTPException(404, "unknown run")
+        require_owner(ledger, run_id, prof)
         evs = ledger.events(run_id)
         decision = next((e["payload"] for e in reversed(evs) if e["type"] == "strategy.decision"), None)
         plan = next((b["plan"] for b in reversed(strategy_lines(run_id)) if "plan" in b), None)

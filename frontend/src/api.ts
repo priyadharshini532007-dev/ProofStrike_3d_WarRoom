@@ -38,7 +38,8 @@ export interface AgentProfileData {
   };
 }
 
-export interface Profile { id: string; name: string; player_tag: string | null; created_at: string }
+export interface Profile { id: string; name: string; player_tag?: string | null; created_at: string; has_passphrase?: boolean }
+export interface SignIn { name?: string; player_tag?: string; profile_id?: string; passphrase?: string }
 export interface WorldSummary { id: string; name: string; role: "player" | "opponent"; source: string; updated_at: string; buildings: number; hall: number | null }
 export interface Cover { ground: Record<string, number>; air: Record<string, number>; weakest_ground: number; weakest_air: number }
 export interface WorldBuilding { id: string; kind: string; x: number; y: number; rot: number; level: number; readyAt: number }
@@ -92,10 +93,10 @@ const post = (url: string, body?: unknown) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 
 export const api = {
-  // ---- local profiles and signed sessions (app/profiles.py). No passwords, no game login.
+  // ---- local profiles and signed sessions (app/profiles.py). A passphrase for this app only; never a game login.
   session: () => fetch("/api/session").then((r) => (r.status === 401 ? null : j<{ profile: Profile }>(r).then((b) => b.profile))),
   profiles: () => fetch("/api/profiles").then((r) => j<{ profiles: Profile[] }>(r)).then((b) => b.profiles),
-  signIn: (body: { name?: string; player_tag?: string; profile_id?: string }) => post("/api/session", body).then((r) => j<{ profile: Profile }>(r)).then((b) => b.profile),
+  signIn: (body: SignIn) => post("/api/session", body).then((r) => j<{ profile: Profile }>(r)).then((b) => b.profile),
   signOut: () => fetch("/api/session", { method: "DELETE" }).then((r) => j<unknown>(r)),
   // ---- server-side worlds (game engine on the backend)
   worlds: () => fetch("/api/worlds").then((r) => j<{ worlds: WorldSummary[] }>(r)).then((b) => b.worlds),

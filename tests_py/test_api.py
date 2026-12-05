@@ -29,7 +29,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr("app.corrections.CORR_DIR", tmp_path / "corr")
     app = create_app(tmp_path / "store", llm=FakeLLM(), detector_factory=FakeDetector)
     c = TestClient(app)
-    assert c.post("/api/session", json={"name": "tester"}).status_code == 200    # local profile + signed session
+    assert c.post("/api/session", json={"name": "tester", "passphrase": "test-passphrase"}).status_code == 200    # local profile + signed session
     return c
 
 
@@ -104,7 +104,7 @@ def test_correction_kinds(client, tmp_path):
 def test_no_detector_is_503(tmp_path):
     from vision.detect import Detector
     c = TestClient(create_app(tmp_path / "s2", llm=FakeLLM(), detector_factory=lambda: Detector(tmp_path / "none.pt")))
-    c.post("/api/session", json={"name": "tester"})
+    c.post("/api/session", json={"name": "tester", "passphrase": "test-passphrase"})
     r = c.post("/api/runs", files={"screenshot": ("s.png", png(), "image/png")}, data={"th_level": "13"})
     assert r.status_code == 503 and "BLK-002" in r.json()["detail"]
 

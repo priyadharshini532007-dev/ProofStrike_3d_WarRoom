@@ -74,6 +74,7 @@ def concurrency(app, workers: int = 16, requests: int = 320) -> dict:
         time.sleep(0.05)
     paths = ("/api/runs", "/api/health", "/api/runs/{run}", "/api/runs/{run}/events")
     with httpx.Client(base_url=f"http://127.0.0.1:{port}", headers={"Host": "testserver"}, timeout=60) as c:
+        c.post("/api/session", json={"name": "bench", "passphrase": "test-passphrase"}).raise_for_status()
         run = c.get("/api/runs").json()["runs"][0]["run_id"]
 
         def one(i: int):
@@ -115,7 +116,7 @@ def application() -> dict:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         app = create_app(Path(tmp), llm=FakeLLM(), detector_factory=FakeDetector)
         with TestClient(app) as c:
-            assert c.post("/api/session", json={"name": "bench"}).status_code == 200
+            assert c.post("/api/session", json={"name": "bench", "passphrase": "test-passphrase"}).status_code == 200
             runs: list[float] = []
             for _ in range(3):
                 a = time.perf_counter()

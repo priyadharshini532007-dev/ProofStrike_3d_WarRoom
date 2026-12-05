@@ -32,6 +32,7 @@ import { ROLES } from "./ui/roles";
 import { AGENTS } from "./events/types";
 import StrategyPanel from "./ui/StrategyPanel";
 import type { AgentKey } from "./events/types";
+import { useSession } from "./state/session";
 import { useUi } from "./state/ui";
 import { AGENT_COLOR } from "./three/colors";
 import { Notice } from "./ui/a11y";
@@ -212,6 +213,19 @@ export default function App() {
   );
 
   const onRun = view === "run";
+  // a run can only be read by its signed-in profile: after signing in, follow the open run again
+  const session = useSession();
+  const signedOut = session.loaded && !session.profile;
+  const wasSignedOut = useRef(false);
+  useEffect(() => {
+    if (signedOut) wasSignedOut.current = true;
+    else if (session.profile && wasSignedOut.current) {
+      wasSignedOut.current = false;
+      const id = runHash();
+      if (id && id !== "replay" && isLive) followLive(id, null);
+    }
+  }, [signedOut, session.profile, isLive, followLive]);
+
   const onGame = view === "game";
   const onPage = view === "worlds" || view === "kb" || view === "village";
   const enterGame = useCallback(() => { setPickedRole(null); location.hash = "#/game"; }, []);
@@ -316,6 +330,11 @@ export default function App() {
         </div>
       </header>
       <ConnectionBanner state={state} />
+      {isLive && signedOut && (
+        <div className="banner warn" role="status">
+          Only the profile that started a run can read it. <button className="primary" onClick={() => session.setDialog(true)}>Sign in</button>
+        </div>
+      )}
       {toast && <Notice tone="bad" onClose={() => setToast(null)}>{toast}</Notice>}
       {needTaps && (
         <div className="banner warn">

@@ -70,6 +70,8 @@ export interface VerdictPayload { status?: "VERIFIED" | "REJECTED" | "NEEDS_REVI
 export interface ReceiptPayload { receipt_hash: string; fact_hashes: string[]; verdict_hashes: string[]; rules_hash: string; image_hash?: string }
 export interface LedgerLine {
   seq: number; ts: string; run_id: string | null; kind: string; ref: string | null; body: unknown; prev_hash: string; hash: string;
+  /** Set by the backend on another profile's line: only seq, prev_hash and hash are sent. */
+  redacted?: boolean;
 }
 export interface ApprovalPayload {
   decision: "approved" | "rejected"; note?: string; receipt_hash: string; accepted: number; struck: number; disputed: number;

@@ -117,7 +117,7 @@ def run_scout(bus, run_id: str, image_bytes: bytes, dets: list[dict], model_name
     facts, payload_facts = [], []
     for d in placed:
         size = sizes[d["cls"]]
-        tile = G.place(d["box_px"], size, fit)
+        tile = G.place(d["box_px"], size, fit, d["cls"])
         fid = ids.next("B")
         det = Detection(cls=d["cls"], tile=tile, size=size, conf=d["conf"], box_px=tuple(d["box_px"]))
         value = {"asset": asset_of(d["cls"]), "level": d.get("level")}

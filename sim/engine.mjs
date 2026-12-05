@@ -927,7 +927,7 @@ const forgeSpace = (level) => level <= 0 ? 0 : [
 	5,
 	7
 ][level - 1];
-// src/game/sim.ts
+// src/game/base.ts
 const isReady = (b, now) => now >= b.readyAt;
 const hallLevel = (base) => base.buildings.find((b) => b.kind === "hall")?.level ?? 1;
 function emptyBase(owner) {
@@ -1180,6 +1180,7 @@ function armyLimits(base, now = 1e400) {
 		siege: yard ? SIEGES.map((s) => s.kind) : []
 	};
 }
+// src/game/battle.ts
 const T = (x, y) => y * 50 + x;
 const counts = (t) => t.kind !== "wall" && t.cat !== "trap";
 const centre = (t) => [t.x + t.size / 2, t.y + t.size / 2];
@@ -1889,6 +1890,7 @@ function stepBattle(bt, dt) {
 		});
 	}
 }
+// src/game/planner.ts
 const C = 25;
 const SIDES$1 = [
 	"north",

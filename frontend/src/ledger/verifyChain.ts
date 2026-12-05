@@ -2,7 +2,7 @@
  * frontend/src/ledger/verifyChain.ts - in-browser recompute of a run's hash chain (REQ-LED-004, REQ-WEB-014).
  *
  * In:   ledger lines {seq, ts, run_id, kind, ref, body, prev_hash, hash} (from a replay file or GET /api/ledger lines).
- * Out:  verifyChain(lines) -> {ok, checked, broken_at, reason, head}; canonicalJson(v); sha256Hex(text).
+ * Out:  verifyChain(lines, allowHidden) -> {ok, checked, broken_at, reason, head}; canonicalJson(v); sha256Hex(text).
  * Same canonical form as core/canonical.py: keys sorted, no spaces, numbers as JSON.stringify writes them, strings as
  * JSON.stringify escapes them. Checked against contracts/ledger_vectors.json in verifyChain.test.ts.
  * What it proves: the record was not changed after it was written. Not that the facts or advice are right.
@@ -37,18 +37,22 @@ export async function lineHash(l: LedgerLine): Promise<string> {
   return sha256Hex(canonicalJson({ seq, ts, run_id, kind, ref, body, prev_hash }));
 }
 
-export interface ChainResult { ok: boolean; checked: number; broken_at: number | null; reason: string | null; head: string | null }
+export interface ChainResult { ok: boolean; checked: number; broken_at: number | null; reason: string | null; head: string | null; hidden?: number }
 
-export async function verifyChain(lines: LedgerLine[]): Promise<ChainResult> {
+/** `allowHidden`: accept lines whose content the backend withheld (another profile's); only their links are checked and
+ * they are counted in `hidden`. Off for files, so a recording cannot skip the content check by calling a line hidden. */
+export async function verifyChain(lines: LedgerLine[], allowHidden = false): Promise<ChainResult> {
   let prev = GENESIS_HASH;
   let checked = 0;
+  let hidden = 0;
   for (const l of lines) {
     if (l.seq !== checked + 1) return { ok: false, checked, broken_at: l.seq, reason: `expected seq ${checked + 1}, found ${l.seq}`, head: prev };
     if (l.prev_hash !== prev) return { ok: false, checked, broken_at: l.seq, reason: "prev_hash does not match the line before", head: prev };
-    const h = await lineHash(l);
-    if (h !== l.hash) return { ok: false, checked, broken_at: l.seq, reason: "line content no longer matches its hash", head: prev };
+    const skip = allowHidden && l.redacted === true;
+    if (skip) hidden += 1;
+    if (!skip && (await lineHash(l)) !== l.hash) return { ok: false, checked, broken_at: l.seq, reason: "line content no longer matches its hash", head: prev };
     prev = l.hash;
     checked += 1;
   }
-  return { ok: true, checked, broken_at: null, reason: null, head: lines.length ? prev : null };
+  return { ok: true, checked, broken_at: null, reason: null, head: lines.length ? prev : null, ...(hidden ? { hidden } : {}) };
 }

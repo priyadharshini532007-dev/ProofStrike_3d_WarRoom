@@ -210,17 +210,59 @@ def test_prerequisites_are_respected_and_infeasible_items_are_listed():
     assert "prerequisites finished first" in {c["rule"] for c in EC.verify(v, bad)["checks"] if not c["ok"]}
 
 
-def test_every_order_is_tried_to_meet_a_deadline_and_late_ones_are_reported():
+@pytest.mark.parametrize("solver", [True, False], ids=["cp-sat", "without-or-tools"])
+def test_a_deadline_is_met_when_possible_and_late_ones_are_reported(solver, monkeypatch):
+    if not solver:
+        monkeypatch.setattr(EC.SOLVER, "solve", lambda *a: None)
     items = [EC.Item("A", "Big", "building", 20, 5), EC.Item("B", "Urgent", "building", 5, 1, due_h=6)]
     out = EC.plan_village(_v(builders=[0], wars=[], items=items))
     assert [r["name"] for r in out["plan"]] == ["Urgent", "Big"] and out["late"] == [] and out["feasible"]
-    assert out["method"] == "every valid order tried"
+    assert out["method"] == ("OR-Tools CP-SAT, best schedule proven" if solver else "every valid order tried")
     tight = EC.plan_village(_v(builders=[10], wars=[], items=items))
     assert [x["name"] for x in tight["late"]] == ["Urgent"] and any("Late:" in a for a in tight["alerts"])
     long = EC.plan_village(_v(builders=[0], wars=[], items=[EC.Item(str(i), f"u{i}", "building", 1, 3) for i in range(9)]))
-    assert long["method"] == "priority order with gap filling" and len(long["plan"]) == 9
+    assert long["method"].startswith("OR-Tools CP-SAT" if solver else "priority order") and len(long["plan"]) == 9
 
 
 def test_duplicate_upgrade_names_are_refused(client):  # noqa: F811
     up = {"name": "Cannon", "kind": "building", "hours": 1}
     assert client.post("/api/village/plan", json={"builders": [0], "upgrades": [up, up]}).status_code in (401, 422)
+
+
+def test_the_solver_meets_a_deadline_the_list_scheduler_misses_in_a_long_queue(monkeypatch):
+    items = [EC.Item(str(i), f"big{i}", "building", 5, 5) for i in range(7)] + [EC.Item("U", "Urgent", "building", 5, 1, due_h=6)]
+    v = _v(builders=[0], wars=[], items=items)
+    out = EC.plan_village(v)
+    assert out["late"] == [] and out["plan"][0]["name"] == "Urgent" and out["verification"]["result"] == "approved"
+    assert out == {**EC.plan_village(v), "messages": out["messages"]}            # the same input gives the same plan
+    monkeypatch.setattr(EC.SOLVER, "solve", lambda *a: None)
+    assert [x["name"] for x in EC.plan_village(v)["late"]] == ["Urgent"]
+
+
+def test_solver_keeps_heroes_home_prerequisites_and_the_laboratory():
+    items = [EC.Item("H", "King", "hero", 30, 5, requires=("Camp",)), EC.Item("C", "Camp", "building", 4, 1),
+             EC.Item("L", "Rage", "lab", 6.333, 3), EC.Item("W", "Tower", "building", 12.5, 4, due_h=13)]
+    v = _v(builders=[0.07, 0.29], lab=1, wars=[{"label": "war", "start_h": 24, "end_h": 48}], items=items)
+    placed, proven = EC.SOLVER.solve({"builder 1": 0.07, "builder 2": 0.29, "lab": 1}, items, v.wars)
+    assert proven and placed["L"][0] == "lab" and placed["H"][1] >= 48 and placed["H"][1] >= placed["C"][1] + 4
+    plan = EC._rows(v, items, placed)
+    assert EC.verify(v, plan)["result"] == "approved"
+    assert "home for war" in next(r for r in plan if r["name"] == "King")["why"][0]
+
+
+def test_solver_says_nothing_when_or_tools_is_missing_or_finds_nothing(monkeypatch):
+    import builtins
+    real = builtins.__import__
+
+    def refuse(name, *a, **kw):
+        if name.startswith("ortools"):
+            raise ImportError(name)
+        return real(name, *a, **kw)
+    monkeypatch.setattr(builtins, "__import__", refuse)
+    assert EC.SOLVER.solve({"builder 1": 0}, [EC.Item("A", "a", "building", 1)], []) is None
+    monkeypatch.undo()
+    monkeypatch.setattr(EC.SOLVER, "STAGE_LIMIT", 0.0)
+    monkeypatch.setattr(EC.SOLVER, "WALL_LIMIT_S", 0.0)
+    many = [EC.Item(str(i), f"u{i}", "hero", 3 + i, 1 + i % 5, due_h=20.0) for i in range(30)]
+    found = EC.SOLVER.solve({"builder 1": 0, "builder 2": 0}, many, [{"label": "w", "start_h": 5, "end_h": 9}])
+    assert found is None or found[1] is False

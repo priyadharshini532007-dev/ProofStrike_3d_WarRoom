@@ -23,8 +23,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from app.ownership import owners, visible
 from core.ledger import Ledger, now_iso
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -225,8 +226,10 @@ def _summary(env: dict) -> str:
     return t
 
 
-def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL) -> dict:
-    runs = {r["run_id"]: r for r in ledger.runs() if r.get("mode") in (None, "live")}
+def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL, profile_id: str | None = None) -> dict:
+    owned = owners(ledger) if profile_id else {}                    # a profile sees only the runs it may read
+    runs = {r["run_id"]: r for r in ledger.runs()
+            if r.get("mode") in (None, "live") and (not profile_id or visible(owned, r["run_id"], profile_id))}
     events: list[dict] = []
     for rid in runs:
         events.extend(ledger.events(rid))
@@ -237,9 +240,11 @@ def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL) -> dict:
 
     # latest verdict per claim, and who made each claim
     verdict: dict[str, str] = {}
-    for r in ledger.db.execute("SELECT claim_id, result FROM verdicts ORDER BY seq"):
-        verdict[r["claim_id"]] = r["result"]
-    claim_agent = {r["id"]: r["agent"] for r in ledger.db.execute("SELECT id, agent FROM claims")}
+    for r in ledger.db.execute("SELECT run_id, claim_id, result FROM verdicts ORDER BY seq"):
+        if r["run_id"] in runs:
+            verdict[r["claim_id"]] = r["result"]
+    claim_agent = {r["id"]: r["agent"] for r in ledger.db.execute("SELECT id, run_id, agent FROM claims")
+                   if r["run_id"] in runs}
 
     out = {}
     for key in AGENT_KEYS:
@@ -383,17 +388,17 @@ def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL) -> dict:
     return {"generated_at": now_iso(), "runs": len(runs), "agents": out}
 
 
-def make_router(ledger: Ledger) -> APIRouter:
+def make_router(ledger: Ledger, require_profile) -> APIRouter:
     router = APIRouter()
 
     @router.get("/agents")
-    def all_agents():
-        return profiles(ledger)
+    def all_agents(prof: dict = Depends(require_profile)):
+        return profiles(ledger, profile_id=prof["id"])
 
     @router.get("/agents/{key}")
-    def one_agent(key: str):
+    def one_agent(key: str, prof: dict = Depends(require_profile)):
         if key not in AGENT_KEYS:
             raise HTTPException(404, "unknown agent")
-        return profiles(ledger)["agents"][key]
+        return profiles(ledger, profile_id=prof["id"])["agents"][key]
 
     return router

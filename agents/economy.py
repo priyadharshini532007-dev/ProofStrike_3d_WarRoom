@@ -20,14 +20,17 @@ Soft rules (relaxed in this fixed order when they conflict, and each relaxation 
   a. higher priority first   b. shorter first within a priority   c. earliest possible start
 Costs: checked against the resources on hand only. There is no income model, so a shortfall is reported, not guessed.
 Durations, costs and levels come from the player or the official API, never from the model: nothing is invented.
-Scheduling is a deterministic list scheduler with gap filling. For up to EXACT_LIMIT upgrades every order that keeps
-the prerequisites is tried and the best kept (earliest finish of higher priorities first, then overall finish); longer
-queues use the priority order. No solver dependency; the naive baseline shows what it avoids.
+Scheduling: a deterministic list scheduler with gap filling gives a first plan; OR-Tools CP-SAT (agents/build_solver.py)
+replaces it whenever it finds a better one (fewest missed deadlines, then earliest finish of higher priorities, then
+overall finish). Without OR-Tools, up to EXACT_LIMIT upgrades are searched in every valid order instead. Either way
+GUARDIAN re-checks the hard rules, and the naive baseline shows what the plan avoids.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import permutations
+
+from agents import build_solver as SOLVER
 
 KINDS = ("building", "hero", "lab")
 RES = ("gold", "elixir", "dark")
@@ -169,17 +172,60 @@ def _score(plan: list[dict]) -> tuple:
     return (late, *by_priority, max((r["end_h"] for r in plan), default=0.0))
 
 
-def schedule(v: Village, *, respect_wars: bool = True) -> list[dict]:
-    """The feasible part of the queue, scheduled. Short queues: every valid order is tried and the best kept."""
+def _rows(v: Village, items: list[Item], placed: dict[str, tuple[str, float]]) -> list[dict]:
+    """The solver's {id: (worker, start)} as schedule rows, with the same explanations as the list scheduler."""
+    ends = {i.name: placed[i.id][1] + i.hours for i in items}
+    out = []
+    for it in items:
+        worker, start = placed[it.id]
+        why = []
+        if it.kind == "hero" and v.wars:
+            floor = max((ends[r] for r in it.requires), default=0.0)
+            plain = min(_earliest(max(free, floor), [(placed[o.id][1], ends[o.name]) for o in items
+                                                     if o.id != it.id and placed[o.id][0] == f"builder {b + 1}"],
+                                  it.hours, []) for b, free in enumerate(v.builders))
+            clash = _war_clash(plain, it.hours, v.wars)
+            if clash and start > plain:
+                why.append(f"moved from {plain:g} h to {start:g} h so the hero is home for {clash['label']}")
+        if it.requires:
+            why.append(f"after {', '.join(it.requires)}, which it requires")
+        why.append(f"priority {it.priority}")
+        out.append({"id": it.id, "name": it.name, "kind": it.kind, "worker": worker, "start_h": round(start, 2),
+                    "end_h": round(start + it.hours, 2), "hours": it.hours, "priority": it.priority,
+                    "cost": it.cost, "requires": list(it.requires), "due_h": it.due_h, "why": why})
+    return sorted(out, key=lambda r: (r["start_h"], r["worker"]))
+
+
+def best_schedule(v: Village) -> tuple[list[dict], str]:
+    """The feasible part of the queue, scheduled around the wars, and how the schedule was found."""
     items, _ = feasibility(v)
-    best = _place(v, _priority_order(items), respect_wars)
-    if respect_wars and 1 < len(items) <= EXACT_LIMIT:
+    best = _place(v, _priority_order(items), True)
+    method = "priority order with gap filling"
+    if len(items) < 2:
+        return best, method
+    workers = {**{f"builder {b + 1}": free for b, free in enumerate(v.builders)}, "lab": v.lab}
+    solved = SOLVER.solve(workers, items, v.wars)
+    if solved:
+        placed, proven = solved
+        plan = _rows(v, items, placed)
+        if _score(plan) < _score(best):                 # a tie keeps the first plan
+            best = plan
+        method = "OR-Tools CP-SAT, " + ("best schedule proven" if proven else "best found within its time limit")
+    elif len(items) <= EXACT_LIMIT:
         for seq in permutations(_priority_order(items)):
             if _in_order(seq):
-                plan = _place(v, list(seq), respect_wars)
+                plan = _place(v, list(seq), True)
                 if _score(plan) < _score(best):
                     best = plan
-    return best
+        method = "every valid order tried"
+    return best, method
+
+
+def schedule(v: Village, *, respect_wars: bool = True) -> list[dict]:
+    """The schedule; with respect_wars=False the naive baseline: priority order that ignores the war windows."""
+    if respect_wars:
+        return best_schedule(v)[0]
+    return _place(v, _priority_order(feasibility(v)[0]), False)
 
 
 def afford(plan: list[dict], resources: dict) -> list[dict]:
@@ -291,7 +337,8 @@ def plan_village(v: Village) -> dict:
             raise ValueError(f"{it.name}: cost resource must be one of {RES}")
     if not v.builders:
         raise ValueError("at least one builder is needed")
-    plan = afford(schedule(v), v.resources)
+    found, method = best_schedule(v)
+    plan = afford(found, v.resources)
     naive = schedule(v, respect_wars=False)
     check = verify(v, plan)
     m, nm = metrics(v, plan), metrics(v, naive)
@@ -312,9 +359,8 @@ def plan_village(v: Village) -> dict:
          "text": f"Schedule {check['result']}: " + "; ".join(c["detail"] for c in check["checks"] if not c["ok"])
                  if check["result"] != "approved" else "Schedule approved: every hard rule holds."},
     ]
-    exact = 1 < len(v.items) <= EXACT_LIMIT
     return {"plan": plan, "infeasible": infeasible, "late": late, "feasible": not infeasible and not late,
-            "method": "every valid order tried" if exact else "priority order with gap filling", "alerts": notes, "verification": check, "metrics": m,
+            "method": method, "alerts": notes, "verification": check, "metrics": m,
             "baseline": {"name": "naive: priority order, ignores war windows", "metrics": nm,
                          "hero_war_conflicts": nm["hero_war_conflicts"]},
             "messages": messages,

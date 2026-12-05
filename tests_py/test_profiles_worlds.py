@@ -27,8 +27,8 @@ def test_state_changing_endpoints_need_a_session(tmp_path):
     assert c.post("/api/runs", data={"th_level": "13"}).status_code == 401
     assert c.get("/api/worlds").status_code == 401
     assert c.get("/api/session").status_code == 401
-    assert c.post("/api/session", json={"name": "a", "player_tag": "not a tag"}).status_code == 422
-    r = c.post("/api/session", json={"name": "Priya", "player_tag": "#2pp"})
+    assert c.post("/api/session", json={"name": "a", "passphrase": "test-passphrase", "player_tag": "not a tag"}).status_code == 422
+    r = c.post("/api/session", json={"name": "Priya", "passphrase": "test-passphrase", "player_tag": "#2pp"})
     assert r.status_code == 200 and r.json()["profile"]["player_tag"] == "#2PP"
     assert c.get("/api/session").json()["profile"]["name"] == "Priya"
     assert [p["name"] for p in c.get("/api/profiles").json()["profiles"]] == ["Priya"]
@@ -66,7 +66,7 @@ def test_worlds_are_private_and_actions_are_explained_first(client, tmp_path):
 
     # another profile cannot see or change these worlds
     other = TestClient(client.app)
-    other.post("/api/session", json={"name": "someone else"})
+    other.post("/api/session", json={"name": "someone else", "passphrase": "test-passphrase"})
     assert other.get(f"/api/worlds/{w['id']}").status_code == 403
 
 

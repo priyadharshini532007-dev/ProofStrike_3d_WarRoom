@@ -1,0 +1,57 @@
+{
+ "fitted_on": "data/hf_yolo train labels: 84 of 88 images whose two scale estimates agree",
+ "classes": {
+  "air_defense": {
+   "width": 0.5571,
+   "lift": -0.6679
+  },
+  "air_sweeper": {
+   "width": 0.5225,
+   "lift": -1.5302
+  },
+  "bomb_tower": {
+   "width": 0.4526,
+   "lift": -0.786
+  },
+  "cannon": {
+   "width": 0.731,
+   "lift": 0.0
+  },
+  "clan_castle": {
+   "width": 0.8115,
+   "lift": 0.1547
+  },
+  "eagle_artillery": {
+   "width": 0.7796,
+   "lift": -0.8539
+  },
+  "hero_pad": {
+   "width": 0.6171,
+   "lift": -0.5035
+  },
+  "inferno_tower": {
+   "width": 0.6749,
+   "lift": 0.1901
+  },
+  "mortar": {
+   "width": 0.6201,
+   "lift": -0.3938
+  },
+  "scattershot": {
+   "width": 0.7388,
+   "lift": -0.1721
+  },
+  "town_hall": {
+   "width": 0.6866,
+   "lift": -0.323
+  },
+  "wizard_tower": {
+   "width": 0.5399,
+   "lift": -0.4039
+  },
+  "x_bow": {
+   "width": 0.7213,
+   "lift": -0.1135
+  }
+ }
+}

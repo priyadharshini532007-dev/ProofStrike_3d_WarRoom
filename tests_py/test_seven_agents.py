@@ -212,7 +212,7 @@ def _bodies(ledger, run_id, kind):
 def test_another_profile_cannot_change_your_run(client):  # noqa: F811
     run_id, _ = start(client)
     mine = dict(client.cookies)
-    assert client.post("/api/session", json={"name": "someone else"}).status_code == 200
+    assert client.post("/api/session", json={"name": "someone else", "passphrase": "test-passphrase"}).status_code == 200
     for url, body in ((f"/api/runs/{run_id}/approval", {"decision": "approved"}),
                       (f"/api/runs/{run_id}/outcome", {"stars": 1, "pct": 40}),
                       (f"/api/runs/{run_id}/replan", {"after_s": 0, "delay_s": 1}),
@@ -226,7 +226,7 @@ def test_another_profile_cannot_change_your_run(client):  # noqa: F811
     assert client.post(f"/api/runs/{run_id}/replan", json={"after_s": 0, "delay_s": 1}).status_code != 403
     client.cookies.clear()
     assert client.post(f"/api/runs/{run_id}/baseline").status_code == 401
-    assert client.get(f"/api/runs/{run_id}").status_code == 200          # reading stays open on this local app
+    assert client.get(f"/api/runs/{run_id}").status_code == 401
 
 
 def test_guardian_never_approves_an_attack_on_an_unseen_base():
@@ -246,6 +246,6 @@ def test_a_foreign_host_name_is_refused(tmp_path, monkeypatch):
     monkeypatch.setenv("PROOFSTRIKE_ALLOWED_HOSTS", "localhost, 127.0.0.1")
     app = create_app(tmp_path)
     with TestClient(app, base_url="http://localhost") as c:
-        assert c.get("/api/runs").status_code == 200
-        assert c.get("/api/runs", headers={"Host": "rebound.example"}).status_code == 400
+        assert c.get("/api/health").status_code == 200
+        assert c.get("/api/health", headers={"Host": "rebound.example"}).status_code == 400
     app.state.ledger.close()

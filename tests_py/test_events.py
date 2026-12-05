@@ -87,7 +87,7 @@ def test_seq_gap_free_and_after(bus):
         assert not E.validation_errors(bus.validator, e)
     assert [e["seq"] for e in bus.ledger.events(run, after=3)] == list(range(4, len(evs) + 1))
     app = FastAPI()
-    app.include_router(make_router(bus))
+    app.include_router(make_router(bus, lambda: {"id": "P-test"}))
     c = TestClient(app)
     r = c.get(f"/runs/{run}/events", params={"after": 2})
     assert r.status_code == 200 and r.json()["events"][0]["seq"] == 3
@@ -117,7 +117,7 @@ def _free_port():
 def test_sse_stream_live_catchup_and_heartbeat(bus, monkeypatch):
     monkeypatch.setattr(E, "HEARTBEAT_S", 0.3)
     app = FastAPI()
-    app.include_router(make_router(bus))
+    app.include_router(make_router(bus, lambda: {"id": "P-test"}))
     port = _free_port()
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     t = threading.Thread(target=server.run, daemon=True)

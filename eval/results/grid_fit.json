@@ -1,0 +1,54 @@
+{
+ "fit_min": 0.6,
+ "min_boxes": 12,
+ "train_labels": {
+  "images": 88,
+  "passed": 88,
+  "median_score": 0.858,
+  "min_score": 0.714,
+  "independent_scales_agree": "84/88",
+  "overlapping_footprint_pairs": "42/68408"
+ },
+ "held_out_labels": {
+  "images": 37,
+  "passed": 37,
+  "median_score": 0.863,
+  "min_score": 0.795,
+  "independent_scales_agree": "36/37",
+  "overlapping_footprint_pairs": "16/28632"
+ },
+ "random_positions": [
+  {
+   "boxes": 12,
+   "trials": 1000,
+   "share_passing": 0.008,
+   "p99_score": 0.593
+  },
+  {
+   "boxes": 20,
+   "trials": 1000,
+   "share_passing": 0.0,
+   "p99_score": 0.468
+  },
+  {
+   "boxes": 37,
+   "trials": 1000,
+   "share_passing": 0.0,
+   "p99_score": 0.358
+  }
+ ],
+ "limit": "the dataset has no grid positions, so tile accuracy itself is not measured",
+ "held_out_detector": {
+  "images": 37,
+  "passed": 33,
+  "median_score": 0.733,
+  "min_score": 0.0,
+  "independent_scales_agree": "3/33",
+  "overlapping_footprint_pairs": "73/6866",
+  "scale_matches_label_fit": "33/33",
+  "tiles_vs_label_boxes": {
+   "same_tile": "439/441",
+   "within_one_tile": "441/441"
+  }
+ }
+}

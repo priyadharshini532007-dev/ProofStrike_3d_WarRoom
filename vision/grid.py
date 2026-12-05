@@ -11,21 +11,40 @@ Model of the screen: the village grid is an isometric diamond. Tile (x, y) corne
 u = (a, r*a) going down-right and v = (-a, r*a) going down-left (tile y grows towards the bottom-left edge).
 A building of n tiles has a diamond footprint 2*n*a pixels wide; its box bottom is the diamond's bottom corner.
 
-Auto fit (RANSAC over footprints): each box gives a scale guess a = width / (2n). We pick the guess most other boxes
-agree with (within 12%), then choose the origin that puts footprint corners closest to whole tiles. score =
-inlier share x snap quality (0..1). Below FIT_MIN the Scout asks the player for two taps.
+Auto fit (tile lattice): a detector box is centred on its footprint, so the horizontal distance between any two box
+centres is a whole number of tile half-widths a; box bottoms likewise sit on the lattice once each class's sprite
+"lift" above its footprint is removed. We search a around the scale the box widths suggest and keep the one where
+both agree best. score = how tightly the positions fall on that lattice (0..1). Below FIT_MIN, or with fewer than
+MIN_BOXES boxes, the Scout asks the player for two taps. Per-class widths and lifts are measured from the training
+labels by tools/calibrate_grid.py (vision/grid_calibration.json), never typed in. The grid's absolute position cannot
+be read from buildings alone, so the auto fit centres the occupied area; the player's two taps fix it exactly.
 """
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
 TILES = 44
 ISO_RATIO = 0.75          # vertical/horizontal half-diagonal ratio of the game's isometric tiles (fit refines it)
 FIT_MIN = 0.6
+MIN_BOXES = 12            # fewer than this and random positions pass FIT_MIN over 1 % of the time (eval/results/grid_fit.json)
+SEARCH = 0.10             # tile scales tried, either side of the one the box widths suggest
+STEPS = 1601
+DEFAULT_WIDTH = 0.67      # box width / footprint width for a class the calibration does not know
+CALIBRATION = Path(__file__).with_name("grid_calibration.json")
+
+
+@lru_cache(maxsize=1)
+def calibration() -> dict[str, tuple[float, float]]:
+    """class -> (box width as a share of the footprint width, lift of the box bottom above it in tile half-heights)."""
+    data = json.loads(CALIBRATION.read_text(encoding="utf-8"))
+    return {cls: (c["width"], c["lift"]) for cls, c in data["classes"].items()}
 
 
 @dataclass(frozen=True)
@@ -34,7 +53,8 @@ class GridFit:
     u: tuple[float, float]
     v: tuple[float, float]
     score: float
-    method: str            # auto_ransac | two_tap
+    method: str            # auto_lattice | two_tap
+    lifts: tuple[tuple[str, float], ...] = ()     # auto fit only: per class, see calibration()
 
     def tile_to_px(self, x: float, y: float) -> tuple[float, float]:
         return (self.origin[0] + x * self.u[0] + y * self.v[0], self.origin[1] + x * self.u[1] + y * self.v[1])
@@ -45,18 +65,25 @@ class GridFit:
         return float(x), float(y)
 
 
-def footprint_anchor(box, n: int, fit_u, fit_v) -> tuple[float, float]:
-    """Pixel of the footprint's TOP corner: box bottom-centre minus the diamond height."""
+def footprint_anchor(box, n: int, fit_u, fit_v, lift: float = 0.0) -> tuple[float, float]:
+    """Pixel of the footprint's TOP corner: box bottom-centre, minus the sprite's lift and the diamond height."""
     x0, y0, x1, y1 = box
-    cx = (x0 + x1) / 2
-    diamond_h = n * (fit_u[1] + fit_v[1])
-    return cx, y1 - diamond_h
+    return (x0 + x1) / 2, y1 - lift * fit_u[1] - n * (fit_u[1] + fit_v[1])
 
 
-def place(box, n: int, fit: GridFit) -> tuple[int, int]:
-    ax, ay = footprint_anchor(box, n, fit.u, fit.v)
+def place(box, n: int, fit: GridFit, cls: str | None = None) -> tuple[int, int]:
+    ax, ay = footprint_anchor(box, n, fit.u, fit.v, dict(fit.lifts).get(cls, 0.0))
     x, y = fit.px_to_tile(ax, ay)
+    if fit.method == "auto_lattice":
+        x, y = _snap(x, y)
     return (int(min(max(round(x), 0), TILES - n)), int(min(max(round(y), 0), TILES - n)))
+
+
+def _snap(x: float, y: float) -> tuple[int, int]:
+    """Nearest whole tile, trusting the horizontal position (x - y), which boxes give far better than the vertical."""
+    d = round(x - y)
+    s = d + 2 * round((x + y - d) / 2)
+    return (s + d) // 2, (s - d) // 2
 
 
 def two_tap(top_corner: tuple[float, float], right_corner: tuple[float, float]) -> GridFit:
@@ -68,42 +95,44 @@ def two_tap(top_corner: tuple[float, float], right_corner: tuple[float, float]) 
     return GridFit(origin=top_corner, u=(ux, uy), v=(-ux, uy), score=1.0, method="two_tap")
 
 
-def auto_fit(dets: list[dict], sizes: dict[str, int], ratio: float = ISO_RATIO) -> GridFit | None:
+def auto_fit(dets: list[dict], sizes: dict[str, int], ratio: float = ISO_RATIO, calib: dict | None = None) -> GridFit | None:
     usable = [d for d in dets if sizes.get(d["cls"]) and d.get("box_px")]
-    if len(usable) < 3:
+    if len(usable) < MIN_BOXES:
         return None
-    guesses = np.array([(d["box_px"][2] - d["box_px"][0]) / (2 * sizes[d["cls"]]) for d in usable])
-    best_a, best_in = None, None
-    for a in guesses:                                      # exhaustive "RANSAC": every box proposes a scale
-        inl = np.abs(guesses - a) <= 0.12 * a
-        if best_in is None or inl.sum() > best_in.sum() or (inl.sum() == best_in.sum() and a < best_a):
-            best_a, best_in = float(np.median(guesses[inl])), inl
-    a = best_a
+    calib = calibration() if calib is None else calib
+    box = np.array([d["box_px"] for d in usable], dtype=float)
+    n = np.array([sizes[d["cls"]] for d in usable])
+    width = np.array([calib.get(d["cls"], (DEFAULT_WIDTH, 0.0))[0] for d in usable])
+    known = np.array([d["cls"] in calib for d in usable])
+    lift = np.array([calib.get(d["cls"], (DEFAULT_WIDTH, 0.0))[1] for d in usable])
+    cx, bottom = (box[:, 0] + box[:, 2]) / 2, box[:, 3]
+    guess = float(np.median((box[:, 2] - box[:, 0]) / (2 * n * width)))
+    if guess <= 0 or known.sum() < MIN_BOXES:
+        return None
+    scales = np.linspace(guess * (1 - SEARCH), guess * (1 + SEARCH), STEPS)[:, None]
+
+    # horizontal: cx / a is a whole number of half-widths apart; the shared fraction is the lattice phase
+    across = np.exp(2j * np.pi * cx / scales)
+    phase = np.angle(across.mean(axis=1))[:, None] / (2 * np.pi)
+    d = np.round(cx / scales - phase)
+    # vertical: x + y has the same parity as x - y, so what is left over repeats every 2 half-heights
+    down = np.exp(1j * np.pi * (bottom / (ratio * scales) - lift - d))[:, known]
+    scores = np.sqrt(np.abs(across.mean(axis=1)) * np.abs(down.mean(axis=1)))
+    i = int(scores.argmax())
+
+    a = float(scales[i, 0])
     u, v = (a, ratio * a), (-a, ratio * a)
-    anchors = np.array([footprint_anchor(d["box_px"], sizes[d["cls"]], u, v)
-                        for d, ok in zip(usable, best_in) if ok])
+    origin = np.array([phase[i, 0] * a, np.angle(down[i].mean()) / np.pi * ratio * a])
     m = np.array([[u[0], v[0]], [u[1], v[1]]])
-    minv = np.linalg.inv(m)
-    # Origin: try sub-tile offsets so anchors land on whole tiles; pick the best by snap error.
-    best = None
-    ref = anchors[0]
-    for fx in np.linspace(0, 1, 10, endpoint=False):
-        for fy in np.linspace(0, 1, 10, endpoint=False):
-            # origin such that anchor 0 is at tile (fx, fy) + integer
-            o = ref - m @ np.array([fx, fy])
-            t = (minv @ (anchors - o).T).T
-            err = np.abs(t - np.round(t)).mean()
-            if best is None or err < best[0]:
-                best = (err, o)
-    err, o = best
-    # Shift by whole tiles so the occupied area sits inside 0..43 and is centred.
-    t = (minv @ (anchors - o).T).T
-    lo, hi = t.min(axis=0), t.max(axis=0) + max(sizes.values())
+    anchors = np.array([footprint_anchor(b, k, u, v, z) for b, k, z in zip(box, n, lift)])
+    tiles = np.array([_snap(*t) for t in np.linalg.solve(m, (anchors - origin).T).T])
+    # shift by whole tiles so the occupied area sits inside the grid and is centred
+    lo, hi = tiles.min(axis=0), (tiles + n[:, None]).max(axis=0)
     shift = np.round((TILES - (hi - lo)) / 2 - lo)
-    o = o - m @ shift
-    snap = max(0.0, 1.0 - 2 * err)                         # err 0 -> 1.0, err 0.5 (worst) -> 0
-    score = float(round(best_in.mean() * snap, 4))
-    return GridFit(origin=(float(o[0]), float(o[1])), u=u, v=v, score=score, method="auto_ransac")
+    origin = origin - m @ shift
+    fits = bool((hi - lo <= TILES).all())                  # a base wider than the grid means the scale is wrong
+    return GridFit(origin=(float(origin[0]), float(origin[1])), u=u, v=v, score=round(float(scores[i]), 4) if fits else 0.0,
+                   method="auto_lattice", lifts=tuple(sorted((c, z) for c, (_, z) in calib.items())))
 
 
 # ---------------------------------------------------------------- range circles

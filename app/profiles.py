@@ -29,6 +29,7 @@ import re
 import secrets
 import time
 import uuid
+from collections import defaultdict, deque
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -36,6 +37,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from agents import strategy as ST
+from app.ownership import require_owner
 from sim import engine as E
 
 SESSION_DAYS = 14
@@ -63,6 +65,20 @@ def load_secret(store_dir: Path) -> bytes:
     return p.read_text(encoding="utf-8").strip().encode()
 
 
+MIN_PASSPHRASE = 8
+MAX_FAILURES = 5                       # wrong passphrases per profile in one minute before sign-in is paused
+
+
+def hash_passphrase(passphrase: str, salt: bytes | None = None) -> str:
+    """scrypt with a random salt: the passphrase itself is never stored, logged or written to the ledger."""
+    salt = salt or secrets.token_bytes(16)
+    return f"{salt.hex()}${hashlib.scrypt(passphrase.encode(), salt=salt, n=2**14, r=8, p=1).hex()}"
+
+
+def check_passphrase(passphrase: str, stored: str) -> bool:
+    return hmac.compare_digest(hash_passphrase(passphrase, bytes.fromhex(stored.split("$", 1)[0])), stored)
+
+
 def sign(secret: bytes, profile_id: str, issued: int | None = None) -> str:
     issued = int(issued if issued is not None else time.time())
     msg = f"{profile_id}.{issued}"
@@ -86,6 +102,7 @@ class SessionReq(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=40)
     player_tag: str | None = None
     profile_id: str | None = None
+    passphrase: str = Field("", max_length=128)
 
 
 class WorldReq(BaseModel):
@@ -155,7 +172,10 @@ def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
     router = APIRouter()
     db = ledger.db
     db.executescript(SQL)
+    if "pass_hash" not in {r["name"] for r in db.execute("PRAGMA table_info(profiles)")}:
+        db.execute("ALTER TABLE profiles ADD COLUMN pass_hash TEXT")           # profiles made before passphrases
     db.commit()
+    failures: dict[str, deque] = defaultdict(deque)
     secret = load_secret(store_dir)
     est = ST.Estimator(db)
 
@@ -175,26 +195,49 @@ def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
     # ------------------------------------------------------------------ profiles and sessions
     @router.get("/profiles")
     def profiles():
-        rows = db.execute("SELECT id, name, player_tag, created_at FROM profiles ORDER BY created_at").fetchall()
-        return {"profiles": [dict(zip(("id", "name", "player_tag", "created_at"), r)) for r in rows]}
+        rows = db.execute("SELECT id, name, created_at, pass_hash FROM profiles ORDER BY created_at").fetchall()
+        return {"profiles": [{"id": r[0], "name": r[1], "created_at": r[2], "has_passphrase": bool(r[3])} for r in rows]}
+
+    def long_enough(passphrase: str) -> str:
+        if len(passphrase) < MIN_PASSPHRASE:
+            raise HTTPException(422, f"choose a passphrase of at least {MIN_PASSPHRASE} characters "
+                                     "(for this app only: never your game password)")
+        return hash_passphrase(passphrase)
+
+    def authenticate(pid: str, passphrase: str) -> None:
+        r = db.execute("SELECT pass_hash FROM profiles WHERE id=?", (pid,)).fetchone()
+        if not r:
+            raise HTTPException(404, "unknown profile")
+        if not r[0]:                    # made before passphrases existed: the next sign-in sets one
+            db.execute("UPDATE profiles SET pass_hash=? WHERE id=?", (long_enough(passphrase), pid))
+            db.commit()
+            return
+        recent, now = failures[pid], time.monotonic()
+        while recent and now - recent[0] > 60:
+            recent.popleft()
+        if len(recent) >= MAX_FAILURES:
+            raise HTTPException(429, "too many wrong passphrases: wait a minute", headers={"Retry-After": "60"})
+        if not check_passphrase(passphrase, r[0]):
+            recent.append(now)
+            raise HTTPException(401, "wrong passphrase")
+        recent.clear()
 
     @router.post("/session")
     def login(req: SessionReq, request: Request, response: Response):
         if req.profile_id:
-            r = db.execute("SELECT id FROM profiles WHERE id=?", (req.profile_id,)).fetchone()
-            if not r:
-                raise HTTPException(404, "unknown profile")
-            pid = r[0]
+            authenticate(req.profile_id, req.passphrase)
+            pid = req.profile_id
         else:
             if not req.name or not req.name.strip():
                 raise HTTPException(422, "a profile needs a name")
             tag = (req.player_tag or "").strip().upper() or None
             if tag and not TAG_RE.match(tag):
                 raise HTTPException(422, "player tag must look like #2PP (letters 0289PYLQGRJCUV); it is only a reference")
+            stored = long_enough(req.passphrase)
             pid = f"P-{uuid.uuid4().hex[:10]}"
             body = {"id": pid, "name": req.name.strip(), "player_tag": tag, "created_at": _now()}
-            db.execute("INSERT INTO profiles(id, name, player_tag, created_at) VALUES (?,?,?,?)",
-                       (pid, body["name"], tag, body["created_at"]))
+            db.execute("INSERT INTO profiles(id, name, player_tag, created_at, pass_hash) VALUES (?,?,?,?,?)",
+                       (pid, body["name"], tag, body["created_at"], stored))
             db.commit()
             ledger.append("profile", body, ref=pid)
         secure = request.url.scheme == "https" or os.environ.get("PROOFSTRIKE_SECURE_COOKIES") == "1"   # Secure behind HTTPS
@@ -256,6 +299,7 @@ def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
         else:
             if not req.run_id:
                 raise HTTPException(422, "source run needs run_id")
+            require_owner(ledger, req.run_id, prof)
             facts = ledger.facts(req.run_id, prefix="B-")
             if not facts:
                 raise HTTPException(404, "that run has no base facts")

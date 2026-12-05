@@ -20,6 +20,7 @@ was written. It does not prove the facts were right, or that whoever recorded th
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -80,8 +81,9 @@ def line_hash(line: dict) -> str:
     return hash_record({k: v for k, v in line.items() if k != "hash"})
 
 
-def verify_chain(path: str | os.PathLike) -> dict:
+def verify_chain(path: str | os.PathLike, seen: list | None = None) -> dict:
     """Re-verify a ledger.jsonl file from scratch. Needs nothing but this function and the file.
+    `seen`, when given, collects (seq, hash, prev_hash) of every line that passed.
 
     broken_at is the 1-based line number of the first line that fails (bad JSON, wrong seq, wrong prev_hash,
     or a hash that does not match its content)."""
@@ -105,6 +107,8 @@ def verify_chain(path: str | os.PathLike) -> dict:
                 return _broken(checked, n, f"line {n} prev_hash does not match line {n - 1}'s hash", prev)
             if line_hash(line) != line["hash"]:
                 return _broken(checked, n, f"line {n} content does not match its hash (edited after writing)", prev)
+            if seen is not None:
+                seen.append((n, line["hash"], prev))
             prev = line["hash"]
             checked += 1
     return {"ok": True, "checked": checked, "broken_at": None, "reason": "chain intact", "head": prev}
@@ -169,6 +173,7 @@ class Ledger:
         self.db_path = self.dir / "proofstrike.db"
         self._lock = threading.RLock()
         self.db = _SharedDB(self.db_path, self._lock)
+        self._verified: tuple[str, dict] | None = None      # (digest of everything verify() reads, its result)
         self.db.executescript(SCHEMA_SQL)
         self.db.commit()
         self._seq, self._head = self._recover()
@@ -331,17 +336,27 @@ class Ledger:
         return [self.fact(r["id"]) for r in self.db.execute(q + " ORDER BY id", args)]
 
     def verify(self) -> dict:
-        """verify_chain on the live file, plus a cross-check that SQLite mirrors the same hashes."""
+        """verify_chain on the live file, plus a cross-check that SQLite mirrors the same hashes.
+
+        The result depends only on the file's bytes and SQLite's (seq, hash) pairs, so it is reused while a digest of
+        exactly those is unchanged; any edit to either, however it is made, changes the digest and is checked again."""
         with self._lock:
-            result = verify_chain(self.jsonl)
-            if result["ok"]:
-                for line in self.read_lines():
-                    row = self.db.execute("SELECT hash FROM ledger WHERE seq=?", (line["seq"],)).fetchone()
-                    if row is None or row["hash"] != line["hash"]:
-                        return _broken(line["seq"] - 1, line["seq"], f"SQLite row {line['seq']} differs from the file",
-                                       line["prev_hash"])
-            result["wording"] = PROOF_WORDING
-            return result
+            data = self.jsonl.read_bytes() if self.jsonl.exists() else b""
+            mirror = {r["seq"]: r["hash"] for r in self.db.execute("SELECT seq, hash FROM ledger ORDER BY seq")}
+            digest = hashlib.sha256(data)
+            digest.update(repr(list(mirror.items())).encode())
+            key = digest.hexdigest()
+            if self._verified is None or self._verified[0] != key:
+                lines: list[tuple[int, str, str]] = []
+                result = verify_chain(self.jsonl, lines)
+                if result["ok"]:
+                    for seq, own, prev in lines:
+                        if mirror.get(seq) != own:
+                            result = _broken(seq - 1, seq, f"SQLite row {seq} differs from the file", prev)
+                            break
+                result["wording"] = PROOF_WORDING
+                self._verified = (key, result)
+            return dict(self._verified[1])
 
     def close(self) -> None:
         self.db.close()

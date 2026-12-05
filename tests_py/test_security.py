@@ -1,5 +1,6 @@
 """HTTP hardening (app/security.py): headers, bounded and type-checked uploads, form validation, rate limits."""
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +14,7 @@ from tests_py.test_api import FakeDetector, FakeLLM, png
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr("app.corrections.CORR_DIR", tmp_path / "corr")
     c = TestClient(create_app(tmp_path / "store", llm=FakeLLM(), detector_factory=FakeDetector))
-    assert c.post("/api/session", json={"name": "tester"}).status_code == 200
+    assert c.post("/api/session", json={"name": "tester", "passphrase": "test-passphrase"}).status_code == 200
     return c
 
 
@@ -33,7 +34,7 @@ def test_security_headers_on_api(client):
 def test_session_cookie_flags(tmp_path, monkeypatch):
     monkeypatch.setenv("PROOFSTRIKE_SECURE_COOKIES", "1")
     c = TestClient(create_app(tmp_path / "s2", llm=FakeLLM(), detector_factory=FakeDetector))
-    cookie = c.post("/api/session", json={"name": "x"}).headers["set-cookie"].lower()
+    cookie = c.post("/api/session", json={"name": "x", "passphrase": "test-passphrase"}).headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "secure" in cookie
 
 
@@ -70,3 +71,56 @@ def test_rate_limit_returns_429(tmp_path):
     codes = [c.post("/x").status_code for _ in range(5)]
     assert codes[:3] == [200, 200, 200] and codes[3:] == [429, 429]
     assert int(c.post("/x").headers["retry-after"]) >= 1
+
+
+def test_profiles_need_their_passphrase_and_old_ones_set_it_at_the_next_sign_in(client):
+    pid = client.get("/api/session").json()["profile"]["id"]
+    listed = client.get("/api/profiles").json()["profiles"]
+    assert listed[0]["has_passphrase"] and not {"player_tag", "pass_hash"} & set(listed[0])
+    assert client.post("/api/session", json={"name": "short", "passphrase": "abc"}).status_code == 422
+    client.delete("/api/session")
+    assert client.post("/api/session", json={"profile_id": pid, "passphrase": "wrong-passphrase"}).status_code == 401
+    assert client.post("/api/session", json={"profile_id": pid, "passphrase": "test-passphrase"}).status_code == 200
+    client.app.state.ledger.db.execute("UPDATE profiles SET pass_hash=NULL WHERE id=?", (pid,))   # made before this
+    client.app.state.ledger.db.commit()
+    assert client.post("/api/session", json={"profile_id": pid, "passphrase": "abc"}).status_code == 422
+    assert client.post("/api/session", json={"profile_id": pid, "passphrase": "a-new-passphrase"}).status_code == 200
+    for _ in range(5):
+        assert client.post("/api/session", json={"profile_id": pid, "passphrase": "guess-guess"}).status_code == 401
+    assert client.post("/api/session", json={"profile_id": pid, "passphrase": "a-new-passphrase"}).status_code == 429
+    assert "test-passphrase" not in client.app.state.ledger.jsonl.read_text(encoding="utf-8")
+
+
+def test_nobody_else_can_read_a_run(client):
+    r = upload(client, png())
+    run_id = r.json()["run_id"]
+    receipt = None
+    for _ in range(200):
+        run = client.get(f"/api/runs/{run_id}").json()["run"]
+        if run["status"] in ("finished", "error"):
+            receipt = run.get("receipt_hash")
+            break
+        time.sleep(0.05)
+    fact = client.app.state.ledger.facts(run_id)[0]["id"]
+    reads = [f"/api/runs/{run_id}", f"/api/runs/{run_id}/events", f"/api/stream?run_id={run_id}",
+             f"/api/runs/{run_id}/explain", f"/api/runs/{run_id}/callouts", f"/api/facts/{fact}"]
+    if receipt:
+        reads.append(f"/api/receipts/{receipt}/verify")
+    mine = [line for line in client.get("/api/ledger/lines").json()["lines"] if line.get("run_id") == run_id]
+    assert mine
+    client.delete("/api/session")
+    for url in [*reads, "/api/runs", "/api/ledger/lines", "/api/agents", "/api/strategy/model", "/prep"]:
+        assert client.get(url).status_code == 401, url
+    assert client.post("/api/ledger/verify", json={}).status_code == 401
+    assert client.post("/api/session", json={"name": "other", "passphrase": "other-passphrase"}).status_code == 200
+    for url in reads:
+        assert client.get(url).status_code == 403, url
+    assert client.post("/api/ledger/verify", json={"run_id": run_id}).status_code == 403
+    assert run_id not in [x["run_id"] for x in client.get("/api/runs").json()["runs"]]
+    assert client.get("/api/agents").json()["runs"] == 0
+    assert client.get("/prep").json()["run"] is None
+    lines = client.get("/api/ledger/lines").json()["lines"]
+    hidden = [line for line in lines if line.get("redacted")]
+    assert hidden and all(set(h) == {"seq", "prev_hash", "hash", "redacted"} for h in hidden)
+    assert all(line.get("run_id") != run_id for line in lines)
+    assert [line["seq"] for line in lines] == list(range(1, len(lines) + 1))

@@ -16,8 +16,8 @@ datetimes as ISO-8601 strings, tuples as lists. Numbers are written exactly as J
 from __future__ import annotations
 
 import hashlib
-import json
 from datetime import date, datetime
+from json.encoder import encode_basestring  # json.dumps(s, ensure_ascii=False) without its overhead
 from typing import Any
 
 GENESIS_HASH = "0" * 64
@@ -80,11 +80,11 @@ def _encode(v: Any) -> str:
     if isinstance(v, (int, float)):
         return js_number(v)
     if isinstance(v, str):
-        return json.dumps(v, ensure_ascii=False)
+        return encode_basestring(v)
     if isinstance(v, list):
         return "[" + ",".join(_encode(i) for i in v) + "]"
     if isinstance(v, dict):
-        return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + _encode(v[k]) for k in sorted(v)) + "}"
+        return "{" + ",".join(encode_basestring(k) + ":" + _encode(v[k]) for k in sorted(v)) + "}"
     raise TypeError(f"cannot hash {type(v).__name__}")
 
 
