@@ -44,7 +44,7 @@ from app.events import EventBus, make_router
 from app.kb_api import make_router as make_kb_router
 from app.profiles import make_router as make_profiles_router
 from app.runs_api import router as runs_router
-from app.security import RateLimit, SecurityHeaders, allowed_hosts
+from app.security import OriginCheck, RateLimit, SecurityHeaders, allowed_hosts
 from app.strategy_api import make_router as make_strategy_router
 from app.village_api import make_router as make_village_router
 from core.ledger import PROOF_WORDING, Ledger
@@ -73,6 +73,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                        allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type"], allow_credentials=True)
     app.add_middleware(RateLimit)
+    app.add_middleware(OriginCheck)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts())
     app.add_middleware(SecurityHeaders)
     app.state.bus, app.state.rules, app.state.ledger = bus, rules, ledger

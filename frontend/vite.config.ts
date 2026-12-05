@@ -2,12 +2,20 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { CSP } from "./src/csp.ts";
 
 const backend = process.env.PROOFSTRIKE_API ?? "http://127.0.0.1:8000";
 const proxy = { target: backend, changeOrigin: true };
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {   // the built page carries its Content-Security-Policy (src/csp.ts); the dev server needs inline hot-reload code
+      name: "proofstrike-csp",
+      apply: "build",
+      transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: CSP }, injectTo: "head-prepend" }],
+    },
+  ],
   server: {
     port: 5173,
     strictPort: true,

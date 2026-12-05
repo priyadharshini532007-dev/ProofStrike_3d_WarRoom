@@ -1,13 +1,17 @@
 // frontend/e2e/a11y.spec.ts - accessibility in a real browser: every page scanned by axe-core with the WCAG 2.2 A/AA
 // rules including colour contrast, and the main tasks done with the keyboard only (no mouse) with a visible focus.
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, test, type Page } from "@playwright/test";
 
-const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+// axe is injected through the DevTools protocol, which the page's Content-Security-Policy does not govern, so the
+// policy stays fully on and any violation by the app itself still fails the test.
+const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const PAGES = [["cover", "/"], ["knowledge base", "/#/kb"], ["village planner", "/#/village"], ["simulation worlds", "/#/worlds"]] as const;
 
 async function violations(page: Page): Promise<string[]> {
-  await page.addScriptTag({ path: AXE });
+  await page.evaluate(`${AXE}
+;void 0`);
   return page.evaluate(async () => {
     const axe = (window as unknown as { axe: { run: (c: Document, o: object) => Promise<{ violations: { id: string; nodes: { target: string[]; failureSummary?: string }[] }[] }> } }).axe;
     const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
@@ -43,6 +47,24 @@ async function focusVisible(page: Page) {
     return (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== "none";
   });
 }
+
+// Every test fails if the page breaks its Content-Security-Policy or throws (a CSP block shows up as both).
+const problems = new WeakMap<Page, string[]>();
+test.beforeEach(({ page }) => {
+  const seen: string[] = [];
+  problems.set(page, seen);
+  page.on("pageerror", (e) => seen.push(`page error: ${e.message}`));
+  page.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) seen.push(`CSP: ${m.text().slice(0, 200)}`); });
+});
+test.afterEach(({ page }) => { expect(problems.get(page)).toEqual([]); });
+
+test("the built page carries a strict Content-Security-Policy", async ({ page }) => {
+  await open(page, "/");
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+  expect(csp).toMatch(/default-src 'self'/);
+  expect(csp).toMatch(/object-src 'none'/);
+  expect(csp).not.toMatch(/'unsafe-eval'/);
+});
 
 for (const [name, path] of PAGES) {
   test(`${name}: no WCAG A/AA violations, colour contrast included`, async ({ page }) => {

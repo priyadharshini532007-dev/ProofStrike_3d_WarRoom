@@ -6,14 +6,15 @@
   "description": "Proofstrike war room (React Three Fiber). State changes only from contract events (contracts/events.schema.json).",
   "scripts": {
     "sync-assets": "node scripts/sync_assets.mjs",
-    "dev": "npm run sync-assets && vite",
-    "build": "npm run sync-assets && tsc --noEmit && vite build",
+    "dev": "npm run sync-assets && npm run build:validator && vite",
+    "build": "npm run sync-assets && npm run build:validator && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build:engine": "node scripts/build_engine.mjs",
     "lint": "eslint src",
     "coverage": "vitest run --coverage",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "build:validator": "node scripts/build_validator.mjs"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",

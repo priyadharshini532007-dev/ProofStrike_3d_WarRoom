@@ -1,5 +1,6 @@
 // frontend/playwright.config.ts - browser tests in a real Chromium: keyboard-only use and WCAG checks (axe-core, colour
-// contrast included, which jsdom cannot measure). Starts the real backend on a throwaway store and the Vite dev server.
+// contrast included, which jsdom cannot measure). Starts the real backend on a throwaway store and serves the production
+// build (with its Content-Security-Policy) through `vite preview`.
 // Run: npm run e2e   (first time: npx playwright install chromium)
 import { defineConfig, devices } from "@playwright/test";
 
@@ -30,7 +31,8 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `npx vite --port ${WEB} --strictPort --host 127.0.0.1 --bypass-lock`,   // may run beside the developer's own dev server
+      // the production build, served with its Content-Security-Policy, so the tests also prove the CSP breaks nothing
+      command: `npm run sync-assets && npm run build:validator && npx vite build --logLevel warn && npx vite preview --port ${WEB} --strictPort --host 127.0.0.1 --bypass-lock`,
       url: `http://127.0.0.1:${WEB}`,
       env: { PROOFSTRIKE_API: `http://127.0.0.1:${API}` },
       reuseExistingServer: false,

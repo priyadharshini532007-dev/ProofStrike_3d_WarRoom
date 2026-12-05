@@ -29,6 +29,27 @@ def test_security_headers_on_api(client):
     assert r.headers["x-frame-options"] == "DENY"
     assert "default-src 'none'" in r.headers["content-security-policy"]
     assert r.headers["cache-control"] == "no-store"
+    assert r.headers["cross-origin-opener-policy"] == "same-origin"
+    assert "strict-transport-security" not in r.headers        # plain HTTP on localhost: HSTS would be wrong here
+
+
+def test_hsts_when_served_over_https(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROOFSTRIKE_SECURE_COOKIES", "1")
+    c = TestClient(create_app(tmp_path / "store", llm=FakeLLM(), detector_factory=FakeDetector))
+    assert c.get("/api/health").headers["strict-transport-security"].startswith("max-age=31536000")
+
+
+def test_cross_site_writes_are_refused(client, monkeypatch):
+    body = {"name": "tester", "passphrase": "test-passphrase"}
+    for bad in ("https://evil.example", "null", "http://localhost.evil.example", "not a url"):
+        r = client.post("/api/session", json=body, headers={"Origin": bad})
+        assert r.status_code == 403, bad
+        assert r.json()["detail"] == "cross-site request refused"
+    assert client.post("/api/session", json=body, headers={"Origin": "http://localhost:5173"}).status_code == 200
+    assert client.get("/api/health", headers={"Origin": "https://evil.example"}).status_code == 200   # reads: CORS decides
+    monkeypatch.setenv("PROOFSTRIKE_ALLOWED_HOSTS", "*.example.org,localhost")
+    from app.security import origin_allowed
+    assert origin_allowed("https://app.example.org") and not origin_allowed("https://example.org.evil.net")
 
 
 def test_session_cookie_flags(tmp_path, monkeypatch):

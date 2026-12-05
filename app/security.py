@@ -1,8 +1,11 @@
 """
 app/security.py - HTTP hardening for the Proofstrike API.
 
-SecurityHeaders  adds nosniff, no framing, no referrer and a deny-all CSP to every API response (the API serves JSON and
-                 images only, never pages), and no-store on everything under /api so session-bound data is not cached.
+SecurityHeaders  adds nosniff, no framing, no referrer, a deny-all CSP and cross-origin isolation to every API response
+                 (the API serves JSON and images only, never pages), no-store on everything under /api so session-bound
+                 data is not cached, and HSTS when served over HTTPS.
+OriginCheck      cross-site request forgery defence in depth (the session cookie is already SameSite=Strict): a request
+                 that changes state (POST / PUT / PATCH / DELETE) and names an Origin outside the allowed hosts -> 403.
 RateLimit        a per-client sliding window over write requests (POST / DELETE): a general limit, and a tighter one on
                  POST /api/runs, which starts the detector and the agents. A client is its IP address, so dropping or
                  changing the session cookie does not reset the count.
@@ -18,6 +21,7 @@ import os
 import threading
 import time
 from collections import defaultdict, deque
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -42,6 +46,7 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
     "Cross-Origin-Resource-Policy": "same-origin",
+    "Cross-Origin-Opener-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 }
 
@@ -53,7 +58,35 @@ class SecurityHeaders(BaseHTTPMiddleware):
             response.headers.setdefault(k, v)
         if request.url.path.startswith("/api") and "cache-control" not in response.headers:
             response.headers["Cache-Control"] = "no-store"
+        if request.url.scheme == "https" or os.environ.get("PROOFSTRIKE_SECURE_COOKIES") == "1":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
+
+
+UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def origin_allowed(origin: str) -> bool:
+    """An Origin header is accepted when its host name is one the API answers to (allowed_hosts(), "*.example.com"
+    patterns included). "null" (sandboxed frames, file pages) and malformed values are refused."""
+    host = urlsplit(origin).hostname if origin != "null" else None
+    if not host:
+        return False
+    for allowed in allowed_hosts():
+        if allowed == "*" or host == allowed or (allowed.startswith("*.") and host.endswith(allowed[1:])):
+            return True
+    return False
+
+
+class OriginCheck(BaseHTTPMiddleware):
+    """Refuses a state-changing request from a page on another site. Requests without an Origin header (command-line
+    clients, the test client) go on to the normal session checks; browsers always send Origin on cross-site writes."""
+
+    async def dispatch(self, request: Request, call_next):
+        origin = request.headers.get("origin")
+        if request.method in UNSAFE_METHODS and origin is not None and not origin_allowed(origin):
+            return JSONResponse({"detail": "cross-site request refused"}, status_code=403)
+        return await call_next(request)
 
 
 class RateLimit(BaseHTTPMiddleware):
