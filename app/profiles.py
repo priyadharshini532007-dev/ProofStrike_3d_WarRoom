@@ -2,19 +2,22 @@
 app/profiles.py - local profiles, signed sessions, access control and the server-side simulation worlds
 (REQ-MP-010, REQ-MP-011, REQ-MP-012, REQ-MP-019, REQ-MP-021).
 
-Profiles: a display name and, optionally, a player tag used ONLY as a non-sensitive reference id. No passwords,
-no e-mail, no one-time codes, no game login: Proofstrike never asks for or stores any game account credential.
-Sessions: an HttpOnly, SameSite=Strict cookie "ps_session" = "<profile id>.<issued unix time>.<HMAC-SHA256>" signed
-with PROOFSTRIKE_SECRET from .env, or a random key generated once into store/session.key (git-ignored). Sessions
-expire after SESSION_DAYS. require_profile() is the access-control dependency for every state-changing endpoint.
+Profiles: a display name, a local passphrase (at least MIN_PASSPHRASE characters, stored only as a salted scrypt
+hash) and, optionally, a player tag used ONLY as a non-sensitive reference id. No game passwords, no e-mail, no
+one-time codes, no game login: Proofstrike never asks for or stores any game account credential. Wrong passphrases
+are throttled per profile (MAX_FAILURES a minute).
+Sessions: an HttpOnly, SameSite=Strict cookie "ps_session" = "<profile id>.<generation>.<issued unix time>.<HMAC-SHA256>"
+signed with PROOFSTRIKE_SECRET from .env, or a random key generated once into store/session.key (git-ignored). Sessions
+expire after SESSION_DAYS; signing out bumps the profile's generation, which ends every session it had on every
+device. require_profile() is the access-control dependency for every endpoint that reads or changes private data.
 
 Worlds: a profile's player world and opponent worlds, each the game engine's Base (sim/engine.py), stored here.
 Every action is a state transition through the game engine: placements are explained FIRST (validity, effect,
 alternatives, agent opinions, verdict, confidence) and that rationale is written to the Proof Ledger (kind
 "decision") before the action runs; the action and its result follow (kind "world") citing the rationale's hash.
 Endpoints (all under /api):
-  GET  /profiles                      local profiles (id, name, tag)          POST /session {name, player_tag?} | {profile_id}
-  GET  /session                       the signed-in profile (401 if none)    DELETE /session
+  GET  /profiles                      local profiles (id, name)               POST /session {name, passphrase, player_tag?} | {profile_id, passphrase}
+  GET  /session                       the signed-in profile (401 if none)    DELETE /session (signs out everywhere)
   GET  /worlds                        my worlds                               POST /worlds {name, role, source, hall?, style?, run_id?}
   GET  /worlds/{id}                   state + cover + army limits             POST /worlds/{id}/explain {kind, x, y}
   POST /worlds/{id}/actions           {type: place|move|upgrade|remove, ...}  POST /worlds/{a}/attack/{d}
@@ -79,23 +82,24 @@ def check_passphrase(passphrase: str, stored: str) -> bool:
     return hmac.compare_digest(hash_passphrase(passphrase, bytes.fromhex(stored.split("$", 1)[0])), stored)
 
 
-def sign(secret: bytes, profile_id: str, issued: int | None = None) -> str:
+def sign(secret: bytes, profile_id: str, issued: int | None = None, generation: int = 0) -> str:
     issued = int(issued if issued is not None else time.time())
-    msg = f"{profile_id}.{issued}"
+    msg = f"{profile_id}.{generation}.{issued}"
     return f"{msg}.{hmac.new(secret, msg.encode(), hashlib.sha256).hexdigest()}"
 
 
-def unsign(secret: bytes, token: str) -> str | None:
+def unsign(secret: bytes, token: str) -> tuple[str, int] | None:
+    """(profile id, session generation) of a genuine, unexpired token, else None."""
     try:
-        pid, issued, mac = token.rsplit(".", 2)
+        pid, generation, issued, mac = token.rsplit(".", 3)
     except (ValueError, AttributeError):
         return None
-    good = hmac.new(secret, f"{pid}.{issued}".encode(), hashlib.sha256).hexdigest()
+    good = hmac.new(secret, f"{pid}.{generation}.{issued}".encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(good, mac):
         return None
-    if not issued.isdigit() or time.time() - int(issued) > SESSION_DAYS * 86400:
+    if not issued.isdigit() or not generation.isdigit() or time.time() - int(issued) > SESSION_DAYS * 86400:
         return None
-    return pid
+    return pid, int(generation)
 
 
 class SessionReq(BaseModel):
@@ -172,19 +176,22 @@ def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
     router = APIRouter()
     db = ledger.db
     db.executescript(SQL)
-    if "pass_hash" not in {r["name"] for r in db.execute("PRAGMA table_info(profiles)")}:
+    columns = {r["name"] for r in db.execute("PRAGMA table_info(profiles)")}
+    if "pass_hash" not in columns:
         db.execute("ALTER TABLE profiles ADD COLUMN pass_hash TEXT")           # profiles made before passphrases
+    if "session_gen" not in columns:
+        db.execute("ALTER TABLE profiles ADD COLUMN session_gen INTEGER NOT NULL DEFAULT 0")
     db.commit()
     failures: dict[str, deque] = defaultdict(deque)
     secret = load_secret(store_dir)
     est = ST.Estimator(db)
 
     def current(request: Request) -> dict | None:
-        pid = unsign(secret, request.cookies.get(COOKIE, ""))
-        if not pid:
+        token = unsign(secret, request.cookies.get(COOKIE, ""))
+        if not token:
             return None
-        r = db.execute("SELECT id, name, player_tag, created_at FROM profiles WHERE id=?", (pid,)).fetchone()
-        return dict(zip(("id", "name", "player_tag", "created_at"), r)) if r else None
+        r = db.execute("SELECT id, name, player_tag, created_at FROM profiles WHERE id=? AND session_gen=?", token).fetchone()
+        return dict(zip(("id", "name", "player_tag", "created_at"), r)) if r else None      # signed out since: refused
 
     def require_profile(request: Request) -> dict:
         p = current(request)
@@ -241,7 +248,8 @@ def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
             db.commit()
             ledger.append("profile", body, ref=pid)
         secure = request.url.scheme == "https" or os.environ.get("PROOFSTRIKE_SECURE_COOKIES") == "1"   # Secure behind HTTPS
-        response.set_cookie(COOKIE, sign(secret, pid), httponly=True, samesite="strict", secure=secure,
+        gen = db.execute("SELECT session_gen FROM profiles WHERE id=?", (pid,)).fetchone()[0]
+        response.set_cookie(COOKIE, sign(secret, pid, generation=gen), httponly=True, samesite="strict", secure=secure,
                             max_age=SESSION_DAYS * 86400)
         return {"profile": current_by_id(pid)}
 
@@ -257,7 +265,12 @@ def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
         return {"profile": p}
 
     @router.delete("/session")
-    def logout(response: Response):
+    def logout(request: Request, response: Response):
+        """Sign out on every device: a copied or stolen cookie stops working too."""
+        p = current(request)
+        if p:
+            db.execute("UPDATE profiles SET session_gen = session_gen + 1 WHERE id=?", (p["id"],))
+            db.commit()
         response.delete_cookie(COOKIE)
         return {"ok": True}
 

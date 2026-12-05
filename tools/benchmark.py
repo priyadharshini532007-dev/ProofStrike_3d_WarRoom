@@ -38,16 +38,18 @@ def detector() -> dict:
     if not weights.exists() or not data.exists():
         return {"measured": False, "reason": "models/detector.pt or data/hf_yolo/data.yaml is missing"}
     from ultralytics import YOLO
+    model = YOLO(str(weights))
+    size = int(model.overrides.get("imgsz", 640))           # the image size the weights were trained at
     with tempfile.TemporaryDirectory() as tmp:
-        r = YOLO(str(weights)).val(data=str(data), split="test", imgsz=640, device="cpu", plots=False, verbose=False,
-                                   project=tmp, name="val", workers=0)
+        r = model.val(data=str(data), split="test", imgsz=size, device="cpu", plots=False, verbose=False,
+                      project=tmp, name="val", workers=0)
         names = r.names
         per = {names[c]: {"precision": round(float(p), 3), "recall": round(float(rc), 3),
                           "f1": round(float(2 * p * rc / (p + rc)) if p + rc else 0.0, 3),
                           "mAP50": round(float(a50), 3), "mAP50_95": round(float(a), 3)}
                for c, p, rc, a50, a in zip(r.box.ap_class_index, r.box.p, r.box.r, r.box.ap50, r.box.ap)}
         mp, mr = float(r.box.mp), float(r.box.mr)
-        return {"measured": True, "split": "test", "images": len(list((ROOT / "data" / "hf_yolo" / "test" / "images").iterdir())),
+        return {"measured": True, "split": "test", "imgsz": size, "images": len(list((ROOT / "data" / "hf_yolo" / "test" / "images").iterdir())),
                 "precision": round(mp, 3), "recall": round(mr, 3), "f1": round(2 * mp * mr / (mp + mr) if mp + mr else 0.0, 3),
                 "mAP50": round(float(r.box.map50), 3), "mAP50_95": round(float(r.box.map), 3),
                 "ms_per_image": {k: round(float(v), 1) for k, v in r.speed.items()}, "per_class": per}

@@ -92,7 +92,8 @@ def test_profiles_need_their_passphrase_and_old_ones_set_it_at_the_next_sign_in(
 
 
 def test_nobody_else_can_read_a_run(client):
-    r = upload(client, png())
+    from tests_py.test_grid import TRUE
+    r = upload(client, png(), taps=json.dumps([TRUE.tile_to_px(0, 0), TRUE.tile_to_px(44, 0)]))
     run_id = r.json()["run_id"]
     receipt = None
     for _ in range(200):
@@ -101,7 +102,7 @@ def test_nobody_else_can_read_a_run(client):
             receipt = run.get("receipt_hash")
             break
         time.sleep(0.05)
-    fact = client.app.state.ledger.facts(run_id)[0]["id"]
+    fact = next(f["id"] for f in client.app.state.ledger.facts(run_id) if f["id"].startswith("B-"))
     reads = [f"/api/runs/{run_id}", f"/api/runs/{run_id}/events", f"/api/stream?run_id={run_id}",
              f"/api/runs/{run_id}/explain", f"/api/runs/{run_id}/callouts", f"/api/facts/{fact}"]
     if receipt:
@@ -124,3 +125,29 @@ def test_nobody_else_can_read_a_run(client):
     assert hidden and all(set(h) == {"seq", "prev_hash", "hash", "redacted"} for h in hidden)
     assert all(line.get("run_id") != run_id for line in lines)
     assert [line["seq"] for line in lines] == list(range(1, len(lines) + 1))
+
+
+def test_signing_out_ends_the_session_everywhere(client):
+    stolen = client.cookies.get("ps_session")
+    assert client.get("/api/session").status_code == 200
+    assert client.delete("/api/session").status_code == 200
+    assert client.get("/api/session", cookies={"ps_session": stolen}).status_code == 401   # a copy made before
+    pid = stolen.split(".", 1)[0]
+    fresh = client.post("/api/session", json={"profile_id": pid, "passphrase": "test-passphrase"})
+    assert fresh.status_code == 200
+    assert client.get("/api/session", cookies={"ps_session": fresh.cookies["ps_session"]}).status_code == 200
+
+
+def test_rate_limit_is_not_reset_by_dropping_the_cookie():
+    from fastapi import FastAPI
+    app = FastAPI()
+    app.add_middleware(RateLimit, writes_per_min=2, runs_per_min=2)
+
+    @app.post("/x")
+    def x():
+        return {"ok": True}
+
+    c = TestClient(app)
+    codes = [c.post("/x", cookies={"ps_session": f"fresh-{i}"}).status_code for i in range(3)]
+    assert codes == [200, 200, 429]
+

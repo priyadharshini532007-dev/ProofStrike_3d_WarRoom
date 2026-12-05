@@ -45,9 +45,12 @@ verdicts, cited evidence and a receipt. If the grid cannot be found, tap its top
 ## 6. Build Mode
 `#/village`: builders, Laboratory, heroes, war days, prerequisites, "needed by" hours, resources and storage caps.
 `agents/economy.py`: typed or official-API timers, builders, Laboratory, war windows, prerequisites, deadlines, storage
-caps. Up to 6 upgrades every prerequisite-respecting order is tried; longer queues use priority order with gap filling.
-GUARDIAN re-checks the hard rules. This is **not** OR-Tools CP-SAT: the package is not installed here and was not added
-without approval.
+caps. The schedule is solved with OR-Tools CP-SAT (`agents/build_solver.py`): one optional interval per upgrade and
+builder, no overlap per builder, prerequisites, heroes home for war days, and lexicographic objectives (missed
+deadlines, then priority-weighted finish times, then the last finish), with a fixed seed and one worker so the same
+village always gets the same plan. CP-SAT replaces the greedy plan only when it is strictly better; without OR-Tools,
+up to 6 upgrades every valid order is tried and longer queues use priority order with gap filling. GUARDIAN re-checks
+the hard rules on whatever plan is chosen.
 
 ## 7. Technical architecture
 ```mermaid
@@ -109,14 +112,15 @@ python -m uvicorn app.main:app --port 8000
 ```powershell
 npm --prefix frontend run dev
 ```
-Open http://localhost:5173 and choose a local profile (a name; no password or game login).
+Open http://localhost:5173 and create a local profile: a name and a passphrase of at least 8 characters for this app
+only. Never use your game password; Proofstrike never asks for a game login.
 
 ## 16. API
 Interactive reference: http://localhost:8000/docs while the backend runs.
 
 | Route | Purpose |
 |---|---|
-| `POST /api/session` | choose or create a local profile |
+| `POST /api/session`, `DELETE /api/session` | sign in to (or create) a local profile with its passphrase; sign out everywhere |
 | `POST /api/runs` | analyse a screenshot or video (`th_level`, optional `account`, `taps`) |
 | `GET /api/stream`, `GET /api/runs`, `GET /api/runs/{id}`, `GET /api/runs/{id}/events` | live events and records |
 | `GET /api/runs/{id}/explain`, `/callouts` | reasoning and verified callouts |
@@ -156,31 +160,37 @@ Interactive reference: http://localhost:8000/docs while the backend runs.
 - GLB checks: `node tools/glb_check.mjs`
 
 ## 18. Security
-[SECURITY.md](SECURITY.md) and [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md). **No authentication: run it on
-localhost only.**
+[SECURITY.md](SECURITY.md) and [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md). Passphrase sign-in per profile (scrypt,
+throttled), sessions that end everywhere on sign-out, owner-only reads with redacted ledger lines for other profiles,
+upload and Host checks, rate limits, security headers, `pip-audit` and `npm audit` in CI. Meant for localhost; not
+reviewed by a third party.
 
 ## 19. Accessibility
 [ACCESSIBILITY.md](ACCESSIBILITY.md): 2D mode, keyboard support, live announcements, reduced motion, axe-core scan.
 WCAG 2.2 AA conformance is not claimed: no screen-reader audit has been done.
 
 ## 20. Evaluation results
-Detector on 13 test images: precision 0.28, recall 0.47, mAP50 0.387, mAP50-95 0.277. Planted false claims: 20 of 20
+Detector on 13 test images: precision 0.97, recall 0.934, mAP50 0.974, mAP50-95 0.797 (960 px weights; the test images
+show the same villages as the training images, so this is not a measure on new bases). Planted false claims: 20 of 20
 caught by the gate. Full tables and timings: [docs/DATASET_AND_PERFORMANCE.md](docs/DATASET_AND_PERFORMANCE.md).
 Final scorecard: [docs/FINAL_ENGINEERING_REPORT.md](docs/FINAL_ENGINEERING_REPORT.md).
 
 ## 21. Limitations
-- Weak detector; no Archer Towers or Walls; automatic grid fit often fails on real screenshots.
+- Weak detector; no Archer Towers or Walls. The automatic grid fit passes on 36 of 37 held-out screenshots with the
+  detector's boxes (`eval/results/grid_fit.json`); the rest need two corner taps. Tile accuracy against hand-placed
+  positions is not measured (the dataset has none).
 - Trap zones are inferred from geometry, never confirmed.
-- Attacks are planned in Proofstrike's own game model; predictions can be far off.
+- Attacks are planned in Proofstrike's own game model. The estimator's held-out error is 5.6 points against that
+  model's simulations (`eval/results/estimator_calibration.json`), not against real battles.
 - Without a second independent model, model-written claims are never verified.
 - Rule values were read from the community wiki on 2026-12-04, not re-checked in game.
-- Timers are typed; no sourced upgrade cost or prerequisite data; no CP-SAT solver.
-- No authentication; not production ready.
+- Timers are typed; no sourced upgrade cost or prerequisite data.
+- Local passphrases only (no multi-factor sign-in); not production ready.
 - Read-only: never taps, automates, overlays or reads game memory.
 
 ## 22. Roadmap
-Label Archer Towers and Walls and more Town Hall levels; better grid fit; authentication and per-owner reads; sourced
-upgrade data and a constraint solver; calibrate trap and strategy estimates on real outcomes; browser end-to-end tests
+Label Archer Towers and Walls and more Town Hall levels; grid positions in the labels to measure tile accuracy;
+sourced upgrade data; calibrate trap and strategy estimates on real battle outcomes; browser end-to-end tests
 and a screen-reader audit.
 
 ## 23. Screenshots and demo

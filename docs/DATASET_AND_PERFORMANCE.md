@@ -8,13 +8,24 @@
 - Versioning is by file hash: weights `59612dc0c5e76341`; the dataset itself has no version tag.
 
 ## Training
-`python vision/train.py --data data/hf_yolo/data.yaml --base models/yolo11n.pt --epochs 30 --imgsz 640`
+Current weights (2026-12-05): YOLO11n, 80 epochs at 960 px, batch 4, seed 44, deterministic, CPU:
+`YOLO("models/yolo11n.pt").train(data="data/hf_yolo/data.yaml", epochs=80, imgsz=960, batch=4, device="cpu", seed=44,
+deterministic=True)`. It replaced the earlier 640 px model only after scoring higher on the same test split.
+
+Earlier weights: `python vision/train.py --data data/hf_yolo/data.yaml --base models/yolo11n.pt --epochs 30 --imgsz 640`
 (YOLO11n, 30 epochs, batch 8, CPU). The run record `eval/results/train_run.json` was written
 after the run because the script crashed at its final step on a path bug, since fixed.
 
-## Test-split evaluation (measured 2026-12-05T06:22:38, 13 images)
+## Test-split evaluation, current 960 px weights (13 images, 515 boxes)
+Precision 0.97, recall 0.934, mAP50 0.974, mAP50-95 0.797 (validation split: mAP50 0.99). At the application's
+confidence floor of 0.40, recall is 0.849 (`eval/results/detector.json`). Inference about 250 ms per image on CPU.
+The 13 test images come from the same few villages as the training images (sequential screenshots; perceptual
+hash distance 2-10 of 256 bits to the nearest training image, against a median of 4 within the training set), so
+this measures recognition on villages it has seen from other screenshots, not on new bases.
+
+## Test-split evaluation, earlier 640 px weights (measured 2026-12-05T06:22:38, 13 images)
 Precision 0.28, recall 0.471, F1 0.351, mAP50 0.387, mAP50-95 0.277.
-At the application's confidence floor of 0.40, recall is 0.305 over 515 boxes (`eval/results/detector.json`).
+At the application's confidence floor of 0.40, recall was 0.305 over 515 boxes.
 
 | Class | P | R | F1 | mAP50 | mAP50-95 |
 |---|---|---|---|---|---|

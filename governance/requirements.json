@@ -2497,7 +2497,7 @@
       "contract": "ledger kind 'plan', ref village:<profile>",
       "test": "tests_py/test_village_callouts.py",
       "evidence": null,
-      "notes": "Built with a deterministic greedy list scheduler with gap filling, not OR-Tools CP-SAT (the package is not installed; not approved to download). Hard rules: one job per builder/Lab, no start before a worker is free, heroes home for every war window. War windows from the official API (current war and every CWL round). SENTINEL re-verifies independently. Storage caps and soft-rule relaxation are NOT built."
+      "notes": "Built with a deterministic greedy list scheduler with gap filling, not OR-Tools CP-SAT (the package is not installed; not approved to download). Hard rules: one job per builder/Lab, no start before a worker is free, heroes home for every war window. War windows from the official API (current war and every CWL round). SENTINEL re-verifies independently. Storage caps and soft-rule relaxation are NOT built. Update 2026-12-05: schedules now solved with OR-Tools CP-SAT (agents/build_solver.py); greedy remains the fallback."
     },
     {
       "id": "REQ-X2-003",
@@ -3168,13 +3168,17 @@
       "stage": "UP",
       "priority": "P3",
       "deps": [],
-      "status": "not_started",
+      "status": "verified",
       "backend": "-",
       "frontend": "-",
       "contract": "-",
       "test": "-",
-      "evidence": [],
-      "note": "ortools not installed; not added without approval. Deterministic search instead."
+      "evidence": [
+        "tests_py/test_village_callouts.py::test_the_solver_meets_a_deadline_the_list_scheduler_misses_in_a_long_queue",
+        "agents/build_solver.py"
+      ],
+      "note": "ortools not installed; not added without approval. Deterministic search instead.",
+      "notes": "agents/build_solver.py (OR-Tools CP-SAT, deterministic, time-limited) used by agents/economy.py best_schedule; replaces the greedy plan only when strictly better; exact/greedy fallback without OR-Tools. tests_py/test_village_callouts.py."
     },
     {
       "id": "REQ-UP-005",

@@ -62,9 +62,12 @@ of different classes) evidence downgrades it. `confidence` is the weakest detect
 
 ## Build Mode
 `agents/economy.py`: typed or official-API timers, builders, Laboratory, war windows, prerequisites, deadlines, storage
-caps. Up to 6 upgrades every prerequisite-respecting order is tried; longer queues use priority order with gap filling.
-GUARDIAN re-checks the hard rules. This is **not** OR-Tools CP-SAT: the package is not installed here and was not added
-without approval.
+caps. The schedule is solved with OR-Tools CP-SAT (`agents/build_solver.py`): one optional interval per upgrade and
+builder, no overlap per builder, prerequisites, heroes home for war days, and lexicographic objectives (missed
+deadlines, then priority-weighted finish times, then the last finish), with a fixed seed and one worker so the same
+village always gets the same plan. CP-SAT replaces the greedy plan only when it is strictly better; without OR-Tools,
+up to 6 upgrades every valid order is tried and longer queues use priority order with gap filling. GUARDIAN re-checks
+the hard rules on whatever plan is chosen.
 
 ## What the hash chain proves
 That the record was not changed after it was written. Not that the facts were true or the recorder honest.

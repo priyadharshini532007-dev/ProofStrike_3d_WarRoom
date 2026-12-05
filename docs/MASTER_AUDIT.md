@@ -22,11 +22,14 @@ Companion files: [ARCHITECTURE.md](ARCHITECTURE.md), [IMPLEMENTATION_STATUS.md](
 | The critic crashed on a target without a tile; a run hash link did not follow the run; an air army was mislabelled | earlier in the same work |
 
 ## Weaknesses that remain
-1. **Detector accuracy is low** (test split: mAP50 0.387, recall 0.47; 13 images). Archer Towers and Walls are unlabelled.
-2. **Automatic grid fit failed on the three real test screenshots tried** (score 0.32 to 0.41, threshold 0.6); the
-   player has to tap two corners.
-3. **No authentication.** Profiles are local names without a password. See SECURITY_AUDIT.md.
-4. **The strategy estimator is poorly calibrated**: on the live check it predicted 36% and the game model simulated 100%.
+1. **Detector accuracy on new bases is unknown.** Retrained at 960 px: test mAP50 0.974 (was 0.387), but the 13 test
+   images show the same villages as the training images. Archer Towers and Walls are unlabelled.
+2. ~~Automatic grid fit failed on the three real test screenshots tried~~ **Fixed:** the fit now reads the tile
+   lattice from box positions, calibrated on the training labels; 36 of 37 held-out screenshots pass with the
+   detector's boxes (`eval/results/grid_fit.json`).
+3. ~~No authentication~~ **Fixed:** passphrase per profile, revocable sessions, owner-only reads. See SECURITY_AUDIT.md.
+4. ~~The strategy estimator is poorly calibrated~~ **Fixed against the game model:** it starts from a prior fitted on
+   2,816 simulated attacks; held-out error 5.63 points against 46.5 before (`eval/results/estimator_calibration.json`).
 5. **No model keys on this machine**, so the language-model path is tested with a test double and mocked HTTP only.
 6. **Trap zones are a geometric heuristic**, never compared with real trap layouts.
 7. Docker image never built locally; no browser end-to-end suite; no manual screen-reader session.

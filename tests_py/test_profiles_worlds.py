@@ -16,7 +16,9 @@ pytestmark = pytest.mark.skipif(not E.available(), reason="game engine needs Nod
 
 def test_signed_cookie_round_trip_and_tamper():
     tok = sign(b"k", "P-1")
-    assert unsign(b"k", tok) == "P-1"
+    assert unsign(b"k", tok) == ("P-1", 0)
+    assert unsign(b"k", sign(b"k", "P-1", generation=3)) == ("P-1", 3)
+    assert unsign(b"k", "P-1.123.abc") is None                          # old three-part tokens are not accepted
     assert unsign(b"other", tok) is None
     assert unsign(b"k", tok[:-1] + ("0" if tok[-1] != "0" else "1")) is None
     assert unsign(b"k", sign(b"k", "P-1", issued=1)) is None             # expired

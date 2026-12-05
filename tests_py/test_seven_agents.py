@@ -1,8 +1,9 @@
 """tests_py/test_seven_agents.py - the seven agents: MINER's inferred trap zones, GRAND WARDEN's funnel and blueprint,
 CLOCKTOWER's timeline and replanning, HEADHUNTER's critique and bounded revision, GUARDIAN's four verdict states and
 contradiction check, SCRIBE's final record, and the end-to-end run over HTTP with Build Mode and ledger verification."""
+from agents import attack_flow as FLOW
 from agents import critic as CRIT
-from agents import loop as LOOP
+from agents import run_trace as FLOW_TRACE
 from agents import strategy as ST
 from agents import timing as TIM
 from agents import trapper as TRAP
@@ -122,12 +123,12 @@ def test_one_bounded_revision(ledger):
     good = _pick("east", side_cover=10, mean_cover=20, predicted_pct=50)
     for c in (bad, good):
         c.update(spell_space=0, housing=1, defences=1)
-    pick, timeline, risks, rev = LOOP._challenge(bus, run, LOOP.Trace(bus, run), bad, [bad, good], [], _ring(),
+    pick, timeline, risks, rev = FLOW.challenge(bus, run, FLOW_TRACE.Trace(bus, run), bad, [bad, good], [], _ring(),
                                                  TIM.timeline(bad), 1)
     assert pick["side"] == "east" and CRIT.high_risks(risks) == 0 and rev == 2 and TIM.check(timeline) == []
     critiques = [e["payload"] for e in ledger.events(run) if e["type"] == "strategy.critique"]
     assert [c["action"] for c in critiques] == ["revised", "keep"]
-    assert LOOP._guard(pick, {"housing": 9, "spellSpace": 9}, {"events": []})["result"] == "rejected"
+    assert FLOW.guard(pick, {"housing": 9, "spellSpace": 9}, {"events": []})["result"] == "rejected"
 
 
 # ------------------------------------------------------------------ GUARDIAN
@@ -234,9 +235,9 @@ def test_guardian_never_approves_an_attack_on_an_unseen_base():
     p = ST.funnel(_pick(housing=1, spell_space=0))
     plan = TIM.timeline(p)
     risks = CRIT.critique_strategy(p, [], [], plan)
-    d = LOOP._guard(p, {"housing": 9, "spellSpace": 9}, plan, risks)
+    d = FLOW.guard(p, {"housing": 9, "spellSpace": 9}, plan, risks)
     assert d["result"] == "rejected" and "no observed base" in d["reason"]
-    assert LOOP._guard(p, {"housing": 9, "spellSpace": 9}, plan)["result"] == "approved"
+    assert FLOW.guard(p, {"housing": 9, "spellSpace": 9}, plan)["result"] == "approved"
 
 
 def test_a_foreign_host_name_is_refused(tmp_path, monkeypatch):

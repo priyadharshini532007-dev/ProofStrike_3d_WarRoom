@@ -5,23 +5,27 @@ Controls are listed in [SECURITY.md](../SECURITY.md); this file is about finding
 
 | # | Severity | Finding | State |
 |---|---|---|---|
-| 1 | High if exposed on a network | No authentication: `GET /api/profiles` lists profiles and `POST /api/session` signs in to any of them by id | **Open.** Acceptable only for a single-user localhost app |
-| 2 | Medium | Runs, events, facts and ledger lines are readable by anyone who can reach the API; ledger lines include profile display names and player tags | Open, by design of browser-side chain verification |
+| 1 | High if exposed on a network | No authentication: `GET /api/profiles` lists profiles and `POST /api/session` signs in to any of them by id | **Fixed:** a passphrase per profile (scrypt hash, constant-time check, 5 wrong tries a minute); the profile list no longer shows player tags (`tests_py/test_security.py`) |
+| 2 | Medium | Runs, events, facts and ledger lines are readable by anyone who can reach the API; ledger lines include profile display names and player tags | **Fixed:** every read needs a session and shows only the profile's own runs (403); other profiles' ledger lines are returned as hashes only, so the chain still verifies (`test_nobody_else_can_read_a_run`) |
 | 3 | Medium | A foreign web page could reach a localhost API by DNS rebinding | Fixed: Host allow-list (`PROOFSTRIKE_ALLOWED_HOSTS`) |
-| 4 | Medium | Another profile could approve, correct, replan or report on a run | Fixed against mistakes (owner check); not against an attacker, see 1 |
+| 4 | Medium | Another profile could approve, correct, replan or report on a run | Fixed: owner check, now backed by passphrase sign-in |
 | 5 | Medium | The comparison endpoint spent a model call without a session | Fixed: needs a profile |
 | 6 | Medium | Parallel reads corrupted results of the shared database connection | Fixed: every statement runs under one lock |
-| 7 | Low | `POST /api/ledger/verify` with a run id appends a line without a session (rate limited) | Open |
-| 8 | Low | `POST /api/account` calls the official API without a session (rate limited) | Open |
-| 9 | Low | Rate limits live in memory and are keyed by cookie or IP, so a client can reset them by dropping the cookie | Open |
+| 7 | Low | `POST /api/ledger/verify` with a run id appends a line without a session (rate limited) | Fixed: needs a session, and the run's owner |
+| 8 | Low | `POST /api/account` calls the official API without a session (rate limited) | Fixed: needs a session |
+| 9 | Low | Rate limits live in memory and are keyed by cookie or IP, so a client can reset them by dropping the cookie | Fixed: keyed by IP (`test_rate_limit_is_not_reset_by_dropping_the_cookie`); still in memory, per process |
 | 10 | Low | Video decoding has a size limit but no decode time or frame budget review | Open |
+| 11 | Medium | Signing out only deleted the cookie: a copied cookie stayed valid for 14 days | Fixed: signing out bumps the profile's session generation (`test_signing_out_ends_the_session_everywhere`) |
+| 12 | Low | Profiles made before passphrases existed are claimed by whoever signs in to them first | Open, migration only: new profiles always have a passphrase |
+| 13 | Medium | pillow 12.1.1 and python-multipart 0.0.22 had known vulnerabilities (`pip-audit`: 87 advisories) | Fixed in `requirements.txt` (pillow 13.0.0, python-multipart 0.0.31); CI's `pip-audit` checks it |
 
 ## Checks run
 - `ruff check .` with the security (S) rules: clean.
 - `python tools/forbidden_scan.py`: clean (no input sending, no memory reading, no secrets, `.env` ignored).
 - `npm audit`: 0 known vulnerabilities.
-- `pip-audit`: **not run here** (not installed); configured in CI, whose result was not inspected.
+- `pip-audit -r requirements.txt` (2026-12-05): 87 advisories in pillow 12.1.1 and python-multipart 0.0.22, the two
+  packages pinned to the fixed releases since. CI runs it on every push.
 
 ## Before any network deployment
-Add real authentication, restrict reads by owner, put TLS in front, set `PROOFSTRIKE_SECRET` and
-`PROOFSTRIKE_SECURE_COOKIES=1`, and move rate limiting to a shared store. Production readiness is not claimed.
+Put TLS in front, set `PROOFSTRIKE_SECRET` and `PROOFSTRIKE_SECURE_COOKIES=1`, move rate limiting to a shared store,
+and have the code reviewed by someone else. Production readiness is not claimed.

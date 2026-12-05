@@ -40,15 +40,15 @@
  "limit": "the dataset has no grid positions, so tile accuracy itself is not measured",
  "held_out_detector": {
   "images": 37,
-  "passed": 33,
-  "median_score": 0.733,
+  "passed": 36,
+  "median_score": 0.885,
   "min_score": 0.0,
-  "independent_scales_agree": "3/33",
-  "overlapping_footprint_pairs": "73/6866",
-  "scale_matches_label_fit": "33/33",
+  "independent_scales_agree": "35/36",
+  "overlapping_footprint_pairs": "24/27097",
+  "scale_matches_label_fit": "36/36",
   "tiles_vs_label_boxes": {
-   "same_tile": "439/441",
-   "within_one_tile": "441/441"
+   "same_tile": "1384/1391",
+   "within_one_tile": "1391/1391"
   }
  }
 }

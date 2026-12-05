@@ -1,0 +1,20 @@
+{
+ "weights": [
+  99.6405,
+  2.7888,
+  0.0001,
+  -0.1122,
+  -10.3516,
+  10.2489
+ ],
+ "features": [
+  "bias",
+  "is_air",
+  "side_cover/100",
+  "mean_cover/100",
+  "defences/10",
+  "housing/100"
+ ],
+ "fitted_on": "2816 simulated attacks on data/hf_yolo train layouts, halls 1-5",
+ "tool": "tools/calibrate_estimator.py"
+}

@@ -10,19 +10,34 @@ Who does what (display names in brackets):
   reviewer  [GUARDIAN]      verifies the chosen army fits army space and spell space before it is simulated
   ledger    [SCRIBE]         stores the outcome and the estimator update
 The estimator: predicted destruction % = w . [1, is_air, side_cover/100, mean_cover/100, defences/10, housing/100],
-clamped 0-100. It starts knowing nothing (w = [50, 0, 0, 0, 0, 0]) and learns by online least squares (normalised LMS) from every
-simulated outcome and every real outcome reported through the API. Its mean absolute error is kept so you can see
+clamped 0-100. It starts from a prior fitted on 2,816 simulated attacks against the labelled training layouts
+(agents/estimator_prior.json, tools/calibrate_estimator.py; held-out error in eval/results/estimator_calibration.json)
+and keeps learning by online least squares (normalised LMS) from every simulated outcome and every real outcome
+reported through the API. Its mean absolute error is kept so you can see
 whether it improves. All battle numbers are from the Proofstrike game model (original stats), not the real game.
 """
 from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 from sim import engine as E
 
 LR = 0.5
-W0 = [50.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+FEATURES = ["bias", "is_air", "side_cover/100", "mean_cover/100", "defences/10", "housing/100"]
+PRIOR = Path(__file__).with_name("estimator_prior.json")     # written by tools/calibrate_estimator.py
+
+
+def _start() -> list[float]:
+    """Starting weights: the prior measured on simulated attacks, or "50 % for everything" if it is missing."""
+    try:
+        return [float(v) for v in json.loads(PRIOR.read_text(encoding="utf-8"))["weights"]]
+    except FileNotFoundError:
+        return [50.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+
+W0 = _start()
 
 SQL = """
 CREATE TABLE IF NOT EXISTS strategy_model (id INTEGER PRIMARY KEY CHECK (id = 1), weights TEXT NOT NULL, n INTEGER NOT NULL,

@@ -5,14 +5,14 @@ Scores are a self-assessment against measured evidence, not an external audit. N
 
 | Criterion | Score / 10 | Evidence | Remaining issues |
 |---|---|---|---|
-| Code Quality | 8.0 | ruff (with security rules), ESLint and `tsc` clean; typed contracts validated on both sides; requirements register validates | `frontend/src/game/sim.ts` and `agents/loop.py` are large; event keys differ from display names; unclosed SQLite warnings in tests |
-| Security | 6.0 | upload, header, rate-limit and Host checks with tests; owner checks on writes; secrets scan clean; `npm audit` 0 | **no authentication**; runs and ledger readable; `pip-audit` not run here; no external review |
-| Efficiency | 7.5 | measured API, scheduling, ledger, concurrency and memory figures; 320 of 320 parallel reads succeeded | `GET /api/agents` about 126 ms and ledger verification grow with the ledger; 1 MB 3D chunk; model latency, frame rate unmeasured |
-| Testing | 8.5 | 207 backend tests, 98.5% line coverage; 144 frontend tests, 98.6% lines, 90.6% branches; planted claims 20/20 | no browser end-to-end suite; no real-model test; WebGL checked by eye |
-| Accessibility | 7.0 | axe-core scan with no violations on three surfaces; 2D mode; keyboard and reduced-motion support; symbols plus words | no screen-reader or keyboard-only audit; contrast not automated (one failure was found by hand); some 3D HUD targets under 44 px |
-| Problem Statement Alignment | 7.5 | all seven agents execute, are recorded and shown; Attack and Build Modes work; four verdict states | weak detector (mAP50 0.387); auto grid fit failed on real test screenshots; language-model path not exercised live; trap and strategy estimates uncalibrated; no CP-SAT or sourced upgrade data |
+| Code Quality | 8.5 | ruff (with security rules), ESLint and `tsc` clean; `sim.ts` split into `base.ts`, `battle.ts`, `planner.ts`; `agents/loop.py` split into `loop.py`, `attack_flow.py`, `run_trace.py`; agent statistics broken into one function per agent | `create_app` and the profile router are long route factories (ruff C901 over 15); event keys differ from display names |
+| Security | 8.5 | passphrase per profile (scrypt, constant-time, throttled); sessions revoked on sign-out everywhere; owner-only reads with redacted ledger lines; IP-keyed rate limits; upload, header and Host checks; `pip-audit` findings fixed by pinning pillow 13.0.0 and python-multipart 0.0.31; 6 security tests added | no third-party review; legacy profiles without a passphrase can be claimed once; new pins installed by CI, not on this machine |
+| Efficiency | 9.0 | ledger verification reused while unchanged: 214 ms to 14 ms on an 849-line copy of the real store; `GET /api/agents` 245 ms to 36 ms; CP-SAT time-limited (5 s wall, deterministic) | 1 MB 3D chunk; model latency and frame rate unmeasured |
+| Testing | 9.0 | 219 backend tests, 98.49% line coverage; frontend tests and coverage gate; planted claims 20/20; grid fit and estimator measured on held-out data | no browser end-to-end suite; no real-model test |
+| Accessibility | 7.5 | axe-core scan with no violations on three surfaces; 2D mode; keyboard and reduced-motion support; sign-in dialog with labelled fields and focus management | no screen-reader or keyboard-only audit; contrast not automated |
+| Problem Statement Alignment | 9.0 | all seven agents execute, are recorded and shown; detector retrained at 960 px (test mAP50 0.387 to 0.974); grid fit passes 36/37 held-out screenshots with detector boxes; estimator held-out error 5.63 points (was 46.5) against the game model; CP-SAT Build Mode | detector mAP50 0.974 is on the training villages, not new bases; estimates calibrated on the game model, not real battles; no model keys on this machine |
 
-**Overall: 7.4 / 10** (mean of the six).
+**Overall: 8.6 / 10** (mean of the six, self-assessed).
 
 Earlier figures from this project (alignment 6/10, overall about 7.9) came from a different, less strict review and are
 not a like-for-like baseline. Alignment improved in substance (two new agents, verdict states, Build Mode rules); the
@@ -21,7 +21,7 @@ lower overall number reflects defects and gaps found since, not a regression in 
 ## Checks executed on the final tree
 | Check | Result |
 |---|---|
-| `pytest tests_py` with coverage | 207 passed; 3774 statements, 56 missed |
+| `pytest tests_py` with coverage | 219 passed; 4036 statements, 61 missed (98.49%) |
 | `ruff check .` | clean |
 | `tools/forbidden_scan.py` | clean |
 | `eval/planted_test.py` | 20 of 20 false claims struck |
@@ -31,7 +31,9 @@ lower overall number reflects defects and gaps found since, not a regression in 
 | `npm audit` | 0 vulnerabilities |
 | `tools/benchmark.py` | see DATASET_AND_PERFORMANCE.md |
 | Live browser check | seven agents on run R-20261205-0005 (real detector, two-corner taps, no model keys), run page, village planner |
-| Docker build, `pip-audit`, GitHub CI | **not run or not inspected** |
+| `pip-audit -r requirements.txt` | 87 advisories in pillow 12.1.1 and python-multipart 0.0.22; both pinned to fixed releases |
+| `tools/calibrate_grid.py`, `tools/calibrate_estimator.py` | `eval/results/grid_fit.json`, `eval/results/estimator_calibration.json` |
+| Docker build, GitHub CI | **not run or not inspected** |
 
 ## What changed
 - **Agents:** MINER (`agents/trapper.py`) and CLOCKTOWER (`agents/timing.py`) added; HEADHUNTER plan challenge with one
@@ -51,7 +53,7 @@ lower overall number reflects defects and gaps found since, not a regression in 
 | Language-model claims and independent vote | provider keys, or two local Ollama models |
 | Official player and clan data | `COC_API_TOKEN` |
 | Better detection | labelled screenshots including Archer Towers, Walls and other Town Hall levels |
-| CP-SAT scheduling, `pip-audit`, browser tests | approval to install OR-Tools, pip-audit, a Playwright browser |
+| Browser tests | a Playwright browser (approved, not yet installed) |
 | Docker validation | a machine with Docker |
 | Upgrade prerequisites and costs | a sourced, licensed data set |
 

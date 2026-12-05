@@ -1,0 +1,23 @@
+{
+ "train_outcomes": 2816,
+ "held_out_outcomes": 1184,
+ "held_out_mae_points": {
+  "old_start_50_percent": 46.5,
+  "always_the_training_mean": 6.65,
+  "fitted_prior": 5.63
+ },
+ "held_out_ranking": {
+  "bases": 185,
+  "top_pick_is_best_simulated": 157,
+  "mean_regret_points": 3.52
+ },
+ "weights": [
+  99.6405,
+  2.7888,
+  0.0001,
+  -0.1122,
+  -10.3516,
+  10.2489
+ ],
+ "limit": "actual = Proofstrike game-model simulations of the labelled layouts, not real battles"
+}

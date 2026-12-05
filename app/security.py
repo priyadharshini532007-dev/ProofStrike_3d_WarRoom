@@ -4,7 +4,8 @@ app/security.py - HTTP hardening for the Proofstrike API.
 SecurityHeaders  adds nosniff, no framing, no referrer and a deny-all CSP to every API response (the API serves JSON and
                  images only, never pages), and no-store on everything under /api so session-bound data is not cached.
 RateLimit        a per-client sliding window over write requests (POST / DELETE): a general limit, and a tighter one on
-                 POST /api/runs, which starts the detector and the agents. A client is its session cookie, else its IP.
+                 POST /api/runs, which starts the detector and the agents. A client is its IP address, so dropping or
+                 changing the session cookie does not reset the count.
                  Over the limit -> 429 with Retry-After. In memory, per process: enough for a local single-user app.
 Upload checks    read_bounded() reads at most `limit` bytes (an oversize upload is refused without being held in memory),
                  is_image() checks PNG / JPEG magic bytes rather than trusting the file name or the client's content type.
@@ -27,6 +28,7 @@ MAX_SCREENSHOT = 15 * 1024 * 1024
 MAX_VIDEO = 200 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 JPEG_MAGIC = b"\xff\xd8\xff"
+
 
 def allowed_hosts() -> list[str]:
     """Host names the API answers to. A page on another site that points its own name at 127.0.0.1 (DNS rebinding)
@@ -65,7 +67,7 @@ class RateLimit(BaseHTTPMiddleware):
         self.lock = threading.Lock()
 
     def _client(self, request: Request) -> str:
-        return request.cookies.get("ps_session") or (request.client.host if request.client else "unknown")
+        return request.client.host if request.client else "unknown"
 
     def _over(self, bucket: str, client: str, now: float) -> float | None:
         q = self.hits[(bucket, client)]
