@@ -118,13 +118,15 @@ def application() -> dict:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         app = create_app(Path(tmp), llm=FakeLLM(), detector_factory=FakeDetector)
         with TestClient(app) as c:
-            assert c.post("/api/session", json={"name": "bench", "passphrase": "test-passphrase"}).status_code == 200
+            if c.post("/api/session", json={"name": "bench", "passphrase": "test-passphrase"}).status_code != 200:
+                raise RuntimeError("could not sign in to the benchmark app")
             runs: list[float] = []
             for _ in range(3):
                 a = time.perf_counter()
                 _, s = start(c)
                 runs.append((time.perf_counter() - a) * 1000)
-                assert s["run"]["status"] == "finished", s["run"]
+                if s["run"]["status"] != "finished":
+                    raise RuntimeError(f"benchmark run did not finish: {s['run']}")
             out = {"analysis_run": {"n": 3, "median_ms": round(statistics.median(runs)),
                                     "note": "scripted model and detector: Proofstrike's own time, no LLM latency"},
                    "GET /api/health": _ms(lambda: c.get("/api/health"), 50),

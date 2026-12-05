@@ -17,7 +17,7 @@ header { display: flex; align-items: center; gap: 14px; padding: 8px 14px; borde
 .banner { padding: 7px 14px; background: #3B0F18; color: #FFD0D6; display: flex; gap: 10px; align-items: center; }
 .banner.warn { background: #2B2410; color: #FFE3A3; }
 .banner.info { background: #0E2238; color: #CFE9FF; cursor: pointer; }
-main { display: grid; grid-template-columns: 320px 1fr 360px; min-height: 0; }
+.app > main { display: grid; grid-template-columns: 320px 1fr 360px; min-height: 0; }   /* the old three-column layout only */
 aside { overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
 .stage { position: relative; min-height: 420px; }
 .stage > canvas, .stage canvas { display: block; }
@@ -59,7 +59,7 @@ footer { padding: 6px 14px; color: var(--dim); font-size: 11px; border-top: 1px 
   .app { display: block; height: auto; overflow-x: hidden; }
   header { flex-wrap: wrap; } .hdr-right { margin-left: 0; flex-wrap: wrap; width: 100%; } header select { max-width: 100%; flex: 1; }
   .srcbadge { white-space: normal; }
-  main { display: flex; flex-direction: column; }
+  .app > main { display: flex; flex-direction: column; }
   .stage { order: -1; min-height: 0; } .stage > div:first-child { height: 58vh !important; }
   .stage-status, .debug { position: static; margin: 6px 8px; display: inline-block; }
   aside { overflow: visible; } .feed { max-height: 60vh; }
@@ -68,7 +68,7 @@ footer { padding: 6px 14px; color: var(--dim); font-size: 11px; border-top: 1px 
 }
 /* upload console on the 3D room (src/ui/Dock.tsx) - holographic panel with cut corners */
 .dock { position: absolute; left: 0; right: 0; margin: 0 auto; bottom: 18px; width: min(620px, calc(100% - 24px)); z-index: 5; color: #DFF7FF; }
-.dock-title { width: max-content; margin: 0 auto -1px; padding: 8px 34px; display: flex; gap: 10px; align-items: center; font-weight: 800; letter-spacing: 1.5px; font-size: 15px;
+.dock-title { width: max-content; max-width: 100%; box-sizing: border-box; flex-wrap: wrap; justify-content: center; margin: 0 auto -1px; padding: 8px 34px; display: flex; gap: 10px; align-items: center; font-weight: 800; letter-spacing: 1.5px; font-size: 15px;
   background: linear-gradient(180deg, rgba(9,40,60,.92), rgba(6,22,38,.92)); border: 1.5px solid #3FE0FF; border-bottom: none;
   clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 100%, 0 100%); box-shadow: 0 0 22px rgba(63,224,255,.35); text-shadow: 0 0 10px rgba(63,224,255,.8); }
 .dock-title svg { color: #3FE0FF; filter: drop-shadow(0 0 6px #3FE0FF); }
@@ -160,7 +160,7 @@ header .back { border-color: #3FE0FF; color: #DFF7FF; }
 .cover-note { position: absolute; top: 120px; left: 0; right: 0; margin: 0 auto; width: max-content; z-index: 6; padding: 6px 12px; border-radius: 8px; background: rgba(43,36,16,.9); }
 .cover-note.bad { background: rgba(59,15,24,.92); }
 .cover-2d { display: grid; place-items: center; height: 60%; }
-.replaysel { padding: 1px 6px; font-size: 11px; background: rgba(6,22,38,.8); border-color: rgba(63,224,255,.4); }
+.replaysel { max-width: 100%; padding: 1px 6px; font-size: 11px; background: rgba(6,22,38,.8); border-color: rgba(63,224,255,.4); }
 
 /* ================= analysis page (no 3D) ================= */
 .runpage { min-height: 100%; display: flex; flex-direction: column; gap: 10px; padding-bottom: 10px;
@@ -434,7 +434,7 @@ input { font: inherit; color: var(--text); background: #0A1628; border: 1px soli
 .wexplain.v-good h3 b { color: var(--good); } .wexplain.v-bad h3 b, .wexplain.v-invalid h3 b { color: var(--bad); } .wexplain.v-neutral h3 b { color: var(--warn); }
 .wops { padding-left: 18px; font-size: 12px; } .wops li { margin: 3px 0; }
 .wbtns { display: flex; gap: 8px; margin-top: 8px; }
-.kbpage section { margin: 10px 14px; }
+.kbpage section, .kbpage main > p { margin: 10px 14px; }
 .kb-look form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .kb-look label { display: flex; gap: 4px; align-items: center; color: var(--dim); }
 .kb-look input[type=number] { width: 60px; }
 .kb-res { margin-top: 8px; padding: 8px; border-left: 3px solid var(--dim); background: #0A1222; }
@@ -489,3 +489,18 @@ input { font: inherit; color: var(--text); background: #0A1628; border: 1px soli
 /* links on the dark ground: the browser default blue is about 2:1 here; this is above 4.5:1. Zero specificity, so any class still wins. */
 :where(a) { color: #9FDDF0; }
 .pdlg-list button[aria-pressed="true"] { border-color: var(--you); }
+
+/* Windows high contrast and other forced-colour modes: the system picks the colours, so every control keeps a visible
+   border, focus stays a system-highlight outline, and status dots, badges and cards keep their edges. */
+@media (forced-colors: active) {
+  button, select, input, textarea, .agentcard, .panel, .srcbadge, .dock-frame, .pchip { border: 1px solid ButtonText; }
+  :focus-visible, .wmap-wrap:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  button:disabled { border-color: GrayText; color: GrayText; }
+  .skip-link:focus { outline: 3px solid Highlight; }
+}
+
+/* More contrast on request: dimmed text and hairlines move to full strength. */
+@media (prefers-contrast: more) {
+  :root { --dim: #C9D4E5; }
+  button, select, input, textarea { border-color: #C9D4E5; }
+}

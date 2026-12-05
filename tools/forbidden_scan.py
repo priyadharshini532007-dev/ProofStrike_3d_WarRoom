@@ -9,6 +9,7 @@ Scans every tracked-or-new source file (py, ts, tsx, js, mjs, json, yaml, txt, m
 Exit 0 = clean. Lines that only NAME a library inside this file's own lists are skipped.
 """
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -48,8 +49,10 @@ def scan():
             for pat in SECRETS:
                 if re.search(pat, line):
                     problems.append(f"{p.relative_to(ROOT)}:{n}: looks like a secret")
-    ign = subprocess.run(["git", "check-ignore", "-q", ".env"], cwd=ROOT).returncode
-    if ign != 0:
+    git = shutil.which("git")                      # full path: never whatever "git" the working directory provides
+    if git is None:
+        problems.append("git not found: cannot check that .env is git-ignored")
+    elif subprocess.run([git, "check-ignore", "-q", ".env"], cwd=ROOT, check=False).returncode != 0:
         problems.append(".env is not git-ignored")
     if not (ROOT / ".env.example").exists():
         problems.append(".env.example is missing")

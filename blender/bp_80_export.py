@@ -37,7 +37,8 @@ def export(filename, collections, cameras):
     bpy.ops.object.select_all(action="DESELECT")
     chosen = []
     for name in collections:
-        assert name not in NEVER
+        if name in NEVER:
+            raise ValueError(f"collection {name} must never be exported")
         for obj in bpy.data.collections[name].objects:   # direct members only; children listed explicitly
             if obj.type == "LIGHT":
                 continue

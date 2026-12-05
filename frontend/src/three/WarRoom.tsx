@@ -74,6 +74,8 @@ export default function WarRoom({ state, selected, focus, spotlight = null, qual
       gl={{ antialias: quality === "high", powerPreference: "high-performance" }}
       camera={{ fov: 40, near: 0.05, far: 400, position: [9, 7, 9] }}
       onCreated={({ gl }) => {
+        gl.domElement.setAttribute("role", "img");
+        gl.domElement.setAttribute("aria-label", "3D war room: the seven agent stations around an illustrative base. The same agents are listed as buttons at the top of the page.");
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.outputColorSpace = THREE.SRGBColorSpace;
         // the GPU can drop the context (e.g. a local AI model using the same GPU): hand over to the 2D view

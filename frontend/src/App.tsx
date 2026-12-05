@@ -72,6 +72,11 @@ class GlbBoundary extends Component<{ onError: (e: Error) => void; children: Rea
 }
 
 type View = "home" | "run" | "game" | "worlds" | "kb" | "village";
+/** One page title per view (WCAG 2.4.2): screen readers announce it and it names the browser tab. */
+const TITLES: Record<View, string> = {
+  home: "Proofstrike War Room", run: "Analysis · Proofstrike", game: "Strategy game · Proofstrike",
+  worlds: "Simulation worlds · Proofstrike", kb: "Knowledge base · Proofstrike", village: "Village planner · Proofstrike",
+};
 const runHash = () => (location.hash.startsWith("#/run/") ? location.hash.slice(6) : null);
 const hashView = (): View => (runHash() ? "run" : location.hash === "#/game" ? "game" : location.hash === "#/worlds" ? "worlds" : location.hash === "#/kb" ? "kb" : location.hash === "#/village" ? "village" : "home");
 
@@ -99,6 +104,7 @@ export default function App() {
   // the 3D room is loaded only once the home page has been shown: opening #/worlds or #/kb directly never downloads it
   const [roomWanted, setRoomWanted] = useState(view === "home");
   useEffect(() => { if (view === "home") setRoomWanted(true); }, [view]);
+  useEffect(() => { document.title = TITLES[view]; }, [view]);
   const inspect = useUi((u) => u.inspect);
   const setInspect = useUi((u) => u.setInspect);
   const live = useRef<LiveSource | null>(null);

@@ -141,3 +141,46 @@ test("analysis page: a recorded run, opened with the keyboard, passes the scan",
   await page.waitForTimeout(1500);
   expect(await violations(page)).toEqual([]);
 });
+
+test("every view has its own page title (WCAG 2.4.2)", async ({ page }) => {
+  const titles = new Set<string>();
+  for (const path of ["/", "/#/kb", "/#/village", "/#/worlds"]) {
+    await open(page, path);
+    const t = await page.title();
+    expect(t).toMatch(/Proofstrike/);
+    titles.add(t);
+  }
+  expect(titles.size).toBe(4);
+});
+
+test("content reflows at 320 CSS pixels without sideways scrolling (WCAG 1.4.10)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ["/", "/#/kb", "/#/village", "/#/worlds"]) {
+    await open(page, path);
+    const over = await page.evaluate(() => {
+      const w = document.documentElement.clientWidth;
+      return [...document.querySelectorAll<HTMLElement>("body *")]
+        .filter((el) => el.checkVisibility() && el.getBoundingClientRect().right > w + 1 && !el.closest("canvas, pre, table, [data-scroll-x]"))
+        .slice(0, 5).map((el) => `${el.tagName.toLowerCase()}.${el.className}`.slice(0, 80));
+    });
+    expect(over, path).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), path).toBe(true);
+  }
+});
+
+test("the strategy game page passes the scan", async ({ page }) => {
+  await open(page, "/#/game");
+  await page.waitForTimeout(3000);
+  expect(await violations(page)).toEqual([]);
+});
+
+test("high contrast: forced colours keep visible focus, and 'more contrast' brightens dimmed text", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await open(page, "/#/kb");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  expect(await focusVisible(page)).toBe(true);
+  await page.emulateMedia({ forcedColors: "none", contrast: "more" });
+  const dim = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--dim").trim().toUpperCase());
+  expect(dim).toBe("#C9D4E5");
+});

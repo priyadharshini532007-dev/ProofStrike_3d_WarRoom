@@ -8,6 +8,7 @@ Used by: the developer and the requirements audit.
 """
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -35,7 +36,10 @@ def typescript_results():
         f"const tiles = {json.dumps(TEST_TILES)};"
         "console.log(JSON.stringify(tiles.map(([x, y]) => tileToWorld(x, y).map(v => Math.round(v * 1e6) / 1e6))));"
     )
-    out = subprocess.run(["node", "--input-type=module", "-e", script],
+    node = shutil.which("node")
+    if node is None:
+        raise SystemExit("Node.js is not installed: the TypeScript side of the comparison cannot run")
+    out = subprocess.run([node, "--input-type=module", "-e", script],
                          cwd=ROOT, capture_output=True, text=True, check=True)
     return json.loads(out.stdout.strip().splitlines()[-1])
 

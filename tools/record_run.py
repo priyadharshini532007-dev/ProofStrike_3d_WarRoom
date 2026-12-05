@@ -28,6 +28,12 @@ from vision.grid import GridFit  # noqa: E402
 FIT = GridFit(origin=(800.0, 120.0), u=(16.0, 12.0), v=(-16.0, 12.0), score=1, method="two_tap")
 
 
+
+def _require(ok: bool, message: str) -> None:
+    """A recording that breaks the event contract or the ledger is never written (checked even under python -O)."""
+    if not ok:
+        raise RuntimeError(message)
+
 def synthetic_boxes(base):
     dets = []
     for f in base["facts"]:
@@ -54,10 +60,10 @@ def record(base_path: Path, out_dir: Path) -> Path:
     lines = list(ledger.read_lines())
     hashes = {l["hash"] for l in lines}
     errs = [e["seq"] for e in events if validation_errors(bus.validator, e)]
-    assert not errs, f"events failing the contract: {errs}"
-    assert [e["seq"] for e in events] == list(range(1, len(events) + 1)), "seq has gaps"
-    assert all(e["ledger_hash"] in hashes for e in events if e["ledger_hash"]), "event points at a missing ledger line"
-    assert verify_chain(ledger.jsonl)["ok"]
+    _require(not errs, f"events failing the contract: {errs}")
+    _require([e["seq"] for e in events] == list(range(1, len(events) + 1)), "seq has gaps")
+    _require(all(e["ledger_hash"] in hashes for e in events if e["ledger_hash"]), "event points at a missing ledger line")
+    _require(verify_chain(ledger.jsonl)["ok"], "the ledger chain does not verify")
     now = datetime.now(UTC)
     doc = {"label": f"REPLAY of run {out.run_id}, recorded {now:%Y-%m-%d %H:%M} UTC", "recorded_at": now.isoformat(),
            "run_id": out.run_id, "detector": detector, "base": str(base_path.relative_to(ROOT)),

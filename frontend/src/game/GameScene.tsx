@@ -36,6 +36,8 @@ export default function GameScene({ onContextLost }: { onContextLost?: () => voi
       gl={{ antialias: true, powerPreference: "high-performance" }}
       camera={{ fov: 42, near: 0.5, far: 800, position: [0, 190, 150] }}
       onCreated={({ gl }) => {
+        gl.domElement.setAttribute("role", "img");
+        gl.domElement.setAttribute("aria-label", "3D view of the strategy game island. Building, training and attacking are done with the buttons and panels on screen.");
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.outputColorSpace = THREE.SRGBColorSpace;
         gl.domElement.addEventListener("webglcontextlost", (e) => { e.preventDefault(); onContextLost?.(); });

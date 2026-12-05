@@ -9,7 +9,7 @@ import GameScene from "./GameScene";
 export default function GamePage({ onExit }: { onExit: () => void }) {
   const [lost, setLost] = useState(false);
   return (
-    <div className="gamepage">
+    <main className="gamepage" aria-label="Strategy game">
       <div className="gamefade" />
       {lost ? (
         <div className="loading">The graphics card dropped the 3D view. <button onClick={() => setLost(false)}>Try again</button></div>
@@ -19,6 +19,6 @@ export default function GamePage({ onExit }: { onExit: () => void }) {
         </Suspense>
       )}
       <GameHud onExit={onExit} />
-    </div>
+    </main>
   );
 }
