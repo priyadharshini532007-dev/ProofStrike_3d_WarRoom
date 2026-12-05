@@ -9,7 +9,7 @@ numpy==2.4.3
 opencv-python==4.13.0.92
 httpx==0.28.1
 python-dotenv==1.2.2
-ultralytics==8.4.22
+ultralytics==8.4.225
 pytest==9.1.1
 pytest-cov==7.1.0
 ruff==0.17.6
