@@ -40,6 +40,7 @@ COUNT_CHECKED = ("town_hall", "air_defense", "inferno_tower", "archer_tower", "c
 
 
 def status_for(cls: str, conf: float) -> str | None:
+    """The status a detection gets from its confidence: accepted, confirm (asks the player), or None (not placed)."""
     if conf < CONFIRM:
         return None
     if cls == "unknown":
@@ -48,11 +49,13 @@ def status_for(cls: str, conf: float) -> str | None:
 
 
 def asset_of(cls: str) -> str:
+    """The Rules Pack asset a detector class maps to."""
     return ASSET_OF.get(cls, "generic_building")
 
 
 @dataclass
 class ScoutResult:
+    """ARCHER's output: image hash, facts, hidden count, grid fit, count warnings and threat claims."""
     image_hash: str
     facts: list[Fact]
     hidden_count: int
@@ -70,6 +73,8 @@ class NeedTwoTap(RuntimeError):
 
 def run_scout(bus, run_id: str, image_bytes: bytes, dets: list[dict], model_name: str, rules, th_level: int,
               ids: RunIds, *, taps=None, crosscheck=None, now: datetime | None = None) -> ScoutResult:
+    """ARCHER: thresholds, optional cross-check, grid fit, then facts written to the ledger before they are shown;
+    count checks, range rings and threat claims follow. Raises NeedTwoTap when the grid cannot be found."""
     now = now or datetime.now(UTC)
     bus.emit(run_id, "agent.started", "scout", {"agent": "scout"})
     image_hash = sha256_hex(image_bytes)

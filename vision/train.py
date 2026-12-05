@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def main():
+    """Train the detector from the command line (offline tool)."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="yolo11n.pt")
     ap.add_argument("--epochs", type=int, default=80)
@@ -45,6 +46,7 @@ def main():
 
 
 def train(cfg: Path, a, images: int):
+    """Run one YOLO training with fixed seeds and return its metrics."""
     from ultralytics import YOLO
     model = YOLO(a.base)
     res = model.train(data=str(cfg), epochs=a.epochs, imgsz=a.imgsz, seed=44, deterministic=True, device=a.device,

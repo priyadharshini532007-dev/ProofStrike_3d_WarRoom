@@ -49,27 +49,32 @@ CREATE TABLE IF NOT EXISTS outcomes (seq INTEGER PRIMARY KEY AUTOINCREMENT, ts T
 
 
 def features(c: dict) -> list[float]:
+    """The estimator's input features for a candidate attack (bias, style, side cover, mean cover, defences, housing)."""
     return [1.0, 1.0 if c["style"] == "air" else 0.0, c["side_cover"] / 100, c["mean_cover"] / 100, c["defences"] / 10,
             c["housing"] / 100]
 
 
 class Estimator:
+    """A linear estimate of destruction percentage, calibrated on simulated attacks and updated online from outcomes."""
     def __init__(self, db):
         self.db = db
         db.executescript(SQL)
         db.commit()
 
     def state(self) -> dict:
+        """The current weights, how many outcomes it has learned from, and its mean absolute error."""
         r = self.db.execute("SELECT weights, n, abs_error_sum FROM strategy_model WHERE id=1").fetchone()
         if not r:
             return {"weights": list(W0), "n": 0, "mae": None}
         return {"weights": json.loads(r[0]), "n": r[1], "mae": round(r[2] / r[1], 2) if r[1] else None}
 
     def predict(self, c: dict, w: list | None = None) -> float:
+        """Predicted destruction percentage for a candidate, clamped to 0-100."""
         w = w or self.state()["weights"]
         return round(max(0.0, min(100.0, sum(a * b for a, b in zip(w, features(c))))), 1)
 
     def learn(self, c: dict, actual_pct: float, actual_stars: int | None, *, run_id: str | None, source: str) -> dict:
+        """Learn from one real or simulated outcome (normalised LMS step) and record it."""
         st = self.state()
         x = features(c)
         pred = self.predict(c, st["weights"])
@@ -94,6 +99,7 @@ class Estimator:
                 "prediction_now": self.predict(c, after["weights"])}
 
     def recent(self, limit: int = 50) -> list[dict]:
+        """The latest outcomes the estimator learned from, newest first."""
         rows = self.db.execute("SELECT ts, run_id, source, style, side, predicted_pct, actual_pct, actual_stars, abs_error "
                                "FROM outcomes ORDER BY seq DESC LIMIT ?", (limit,)).fetchall()
         keys = ("ts", "run_id", "source", "style", "side", "predicted_pct", "actual_pct", "actual_stars", "abs_error")
@@ -117,6 +123,7 @@ AIR_UNITS = ("glider", "wyrm")          # flying attackers in the Proofstrike ga
 
 
 def generate(base: dict, hall: int, est: Estimator) -> tuple[list[dict], dict]:
+    """Eight candidate attacks from the game model, ranked by the estimator, and the attacker's limits."""
     feats = E.call("candidate_features", defender=base, hall=hall)
     # an "air" army with no air unit unlocked (low hall levels) is really a ranged ground army: never offer it as air
     cands = [c for c in feats["candidates"]
@@ -205,6 +212,7 @@ def blueprint(pick: dict, facts: list[dict], cands: list[dict]) -> dict:
 
 
 def verify(pick: dict, limits: dict) -> dict:
+    """Check a chosen attack against the army limits: housing space, spell space and at least one deployment."""
     checks = {"housing": pick["housing"], "housing_limit": limits["housing"],
               "spell_space": pick["spell_space"], "spell_limit": limits["spellSpace"], "steps": len(pick["steps"])}
     problems = []
@@ -219,4 +227,5 @@ def verify(pick: dict, limits: dict) -> dict:
 
 
 def simulate(base: dict, pick: dict) -> dict:
+    """Simulate the chosen attack on the base in the game model."""
     return E.call("simulate", defender=base, army=pick["army"], steps=pick["steps"])

@@ -29,6 +29,7 @@ def _phase(step: dict) -> str:
 
 
 def timeline(pick: dict) -> dict:
+    """CLOCKTOWER's timeline for a plan: timed deployment events with dependencies, grouped into phases."""
     events = []
     for s in sorted((s for s in pick.get("steps", []) if s.get("text")), key=lambda s: s.get("at", 0)):
         events.append({"id": f"T-{len(events) + 1:02d}", "at": round(float(s.get("at", 0)), 2), "phase": _phase(s),
@@ -53,6 +54,8 @@ def timeline(pick: dict) -> dict:
 
 
 def check(plan: dict) -> list[str]:
+    """Every problem with a timeline: no deployments, out of order, before the battle starts, a dependency that does
+    not exist or comes later."""
     problems = []
     at = {e["id"]: e["at"] for e in plan["events"]}
     times = [e["at"] for e in plan["events"]]

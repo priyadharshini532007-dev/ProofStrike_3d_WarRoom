@@ -25,6 +25,7 @@ REDACT_AREAS = {
 
 
 def decode(data: bytes) -> np.ndarray:
+    """Decode image bytes; raises ValueError for anything that is not a readable image."""
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise ValueError("not a readable image")
@@ -32,6 +33,7 @@ def decode(data: bytes) -> np.ndarray:
 
 
 def redact_array(img: np.ndarray, areas=REDACT_AREAS) -> tuple[np.ndarray, list[dict]]:
+    """Black out the screen areas that can show names or tags; returns the image and what was covered."""
     out = img.copy()
     h, w = out.shape[:2]
     done = []
@@ -48,6 +50,7 @@ def redact_array(img: np.ndarray, areas=REDACT_AREAS) -> tuple[np.ndarray, list[
 
 
 def redact(data: bytes) -> tuple[bytes, list[dict]]:
+    """Redact image bytes and return PNG bytes with the list of covered areas."""
     out, done = redact_array(decode(data))
     ok, buf = cv2.imencode(".png", out)
     if not ok:
@@ -56,5 +59,6 @@ def redact(data: bytes) -> tuple[bytes, list[dict]]:
 
 
 def crop_base(img: np.ndarray, margin=(0.06, 0.16, 0.94, 0.82)) -> np.ndarray:
+    """Crop the base area out of a full screenshot."""
     h, w = img.shape[:2]
     return img[int(margin[1] * h):int(margin[3] * h), int(margin[0] * w):int(margin[2] * w)].copy()

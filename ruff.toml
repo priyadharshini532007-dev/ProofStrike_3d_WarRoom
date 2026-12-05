@@ -1,11 +1,13 @@
 # ruff.toml - Python lint for Proofstrike. Errors (F), style (E/W), imports (I), likely bugs (B), modern syntax (UP),
-# security (S, flake8-bandit), cyclomatic complexity (C90, at most 15 per function). This is the only ruff config; pyproject.toml holds the pytest settings.
+# security (S, flake8-bandit), cyclomatic complexity (C90, at most 15 per function) and a docstring on every public
+# class, method and function of the application (D101-D103). This is the only ruff config; pyproject.toml holds the
+# pytest settings.
 line-length = 140
 target-version = "py313"
 extend-exclude = ["data", "store", "models", "art", "frontend", "blender", ".venv"]
 
 [lint]
-select = ["E", "F", "W", "I", "B", "UP", "S", "C90"]
+select = ["E", "F", "W", "I", "B", "UP", "S", "C90", "D101", "D102", "D103"]
 ignore = ["E501", "E731", "B008", "S101"]   # long lines (data tables), lambda assignment, FastAPI Depends() defaults, assert
 extend-ignore = ["E741", "B905", "E702"]   # short names like l/x in geometry, zip() over equal-length lists, one-line pairs
 
@@ -13,6 +15,6 @@ extend-ignore = ["E741", "B905", "E702"]   # short names like l/x in geometry, z
 max-complexity = 15                         # every function stays under this; split stages into helpers
 
 [lint.per-file-ignores]
-"tests_py/*" = ["F811", "S"]               # pytest fixtures are imported and then requested by name; test data
-"tools/*" = ["S"]                          # developer scripts run by hand
-"eval/*" = ["S"]                           # offline evaluation scripts
+"tests_py/*" = ["F811", "S", "D101", "D102", "D103"]   # fixtures imported then requested by name; test data; test names say what they check
+"tools/*" = ["S", "D101", "D102", "D103"]              # developer scripts run by hand
+"eval/*" = ["S", "D101", "D102", "D103"]               # offline evaluation scripts

@@ -87,6 +87,7 @@ def _zone(n: int, score: float, x: int, y: int, enclosure: float, core_pull: flo
 
 
 def predict(facts: list[dict], max_zones: int = MAX_ZONES) -> dict:
+    """MINER: inferred trap zones (enclosed empty pockets near the core and defences), never marked as observed."""
     base = _base(facts)
     if len(base) < MIN_BUILDINGS:
         return {"zones": [], "evidence_level": "insufficient", "method": METHOD,

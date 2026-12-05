@@ -24,16 +24,19 @@ class Trace:
         self.bus, self.run_id = bus, run_id
 
     def stage(self, n: int, status: str, detail: str, data: dict | None = None):
+        """Emit a pipeline.stage event (one of the ten stages) with its status and detail."""
         p = {"stage": n, "name": STAGE_NAMES[n], "status": status, "detail": detail[:600], "agent": STAGE_AGENT[n]}
         if data is not None:
             p["data"] = data
         self.bus.emit(self.run_id, "pipeline.stage", STAGE_AGENT[n], p, record=("stage", p, None))
 
     def msg(self, frm: str, to: str, kind: str, text: str, refs: list | None = None):
+        """Emit an agent.message event between two agents."""
         p = {"from": frm, "to": to, "kind": kind, "text": text[:600], "refs": refs or []}
         self.bus.emit(self.run_id, "agent.message", frm if frm in AGENT_KEYS else "system", p, record=("message", p, None))
 
     def tool(self, agent: str, name: str, fn, summary=lambda r: "ok"):
+        """Run one tool call for an agent, timed, and emit agent.tool with its result or its error."""
         t = time.monotonic()
         try:
             r = fn()
@@ -53,6 +56,7 @@ AGENT_KEYS = ("scout", "tactician", "critic", "reviewer", "ledger", "trapper", "
 
 @dataclass
 class RunInputs:
+    """Everything one analysis starts from: image, detections, detector, hall level, account facts, taps and tracks."""
     image_bytes: bytes
     detections: list[dict]
     detector_name: str
@@ -66,6 +70,7 @@ class RunInputs:
 
 @dataclass
 class RunOutcome:
+    """What a run produced: status, receipt, claims, objections, verdicts and any error."""
     run_id: str
     status: str                          # finished | error
     receipt_hash: str | None = None
@@ -79,6 +84,7 @@ class RunOutcome:
 
 
 def fact_view(ledger, ids: list[str]) -> dict:
+    """The current state of the given facts from the ledger, keyed by id."""
     out = {}
     for i in ids:
         f = ledger.fact(i)

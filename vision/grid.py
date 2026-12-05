@@ -49,6 +49,7 @@ def calibration() -> dict[str, tuple[float, float]]:
 
 @dataclass(frozen=True)
 class GridFit:
+    """A fitted grid: origin and tile axes in pixels, the fit score and method, and per-class lifts."""
     origin: tuple[float, float]
     u: tuple[float, float]
     v: tuple[float, float]
@@ -57,9 +58,11 @@ class GridFit:
     lifts: tuple[tuple[str, float], ...] = ()     # auto fit only: per class, see calibration()
 
     def tile_to_px(self, x: float, y: float) -> tuple[float, float]:
+        """Pixel position of a tile coordinate."""
         return (self.origin[0] + x * self.u[0] + y * self.v[0], self.origin[1] + x * self.u[1] + y * self.v[1])
 
     def px_to_tile(self, px: float, py: float) -> tuple[float, float]:
+        """Tile coordinate of a pixel position."""
         m = np.array([[self.u[0], self.v[0]], [self.u[1], self.v[1]]])
         x, y = np.linalg.solve(m, np.array([px - self.origin[0], py - self.origin[1]]))
         return float(x), float(y)
@@ -72,6 +75,7 @@ def footprint_anchor(box, n: int, fit_u, fit_v, lift: float = 0.0) -> tuple[floa
 
 
 def place(box, n: int, fit: GridFit, cls: str | None = None) -> tuple[int, int]:
+    """The tile of a building from its box, snapped to the lattice for automatic fits."""
     ax, ay = footprint_anchor(box, n, fit.u, fit.v, dict(fit.lifts).get(cls, 0.0))
     x, y = fit.px_to_tile(ax, ay)
     if fit.method == "auto_lattice":
@@ -96,6 +100,7 @@ def two_tap(top_corner: tuple[float, float], right_corner: tuple[float, float]) 
 
 
 def auto_fit(dets: list[dict], sizes: dict[str, int], ratio: float = ISO_RATIO, calib: dict | None = None) -> GridFit | None:
+    """Find the 44 x 44 grid from the detection boxes alone (phase coherence of box centres); None below MIN_BOXES."""
     usable = [d for d in dets if sizes.get(d["cls"]) and d.get("box_px")]
     if len(usable) < MIN_BOXES:
         return None
@@ -138,6 +143,7 @@ def auto_fit(dets: list[dict], sizes: dict[str, int], ratio: float = ISO_RATIO, 
 # ---------------------------------------------------------------- range circles
 
 def centre(tile: Iterable[int], size: int) -> tuple[float, float]:
+    """The centre of a building's footprint in tile units."""
     x, y = tile
     return x + size / 2, y + size / 2
 
@@ -164,6 +170,7 @@ def in_range(tile_xy, defence_centre, radius, min_radius=0.0) -> bool:
 
 
 def tiles_in_range(defence_centre, radius, min_radius=0.0) -> set[tuple[int, int]]:
+    """Tiles within a defence's range ring (between min_radius and radius)."""
     cx, cy = defence_centre
     out = set()
     for x in range(max(0, int(cx - radius) - 1), min(TILES, int(cx + radius) + 2)):

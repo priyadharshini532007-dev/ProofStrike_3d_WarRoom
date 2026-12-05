@@ -12,6 +12,7 @@ from kb.knowledge import KnowledgeBase, engine_catalog
 
 
 def make_router(rules) -> APIRouter:
+    """The knowledge-base routes: manual coverage and rule look-ups (sourced values or "unknown", never guessed)."""
     router = APIRouter()
 
     def kb() -> KnowledgeBase:

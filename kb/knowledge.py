@@ -35,6 +35,7 @@ ALIASES = {"air defence": "air_defense", "walls": "wall", "town halls": "town_ha
 
 
 def slug(name: str) -> str:
+    """A subject name as a Rules Pack key (lower case, aliases resolved, underscores)."""
     s = name.lower().strip().rstrip(".")
     s = ALIASES.get(s, s)
     s = re.sub(r"[^a-z0-9]+", "_", s).strip("_")
@@ -42,11 +43,13 @@ def slug(name: str) -> str:
 
 
 def aspect_key(aspect: str) -> str | None:
+    """The Rules Pack aspect key for a free-text aspect, or None."""
     a = aspect.lower().strip().rstrip(".")
     return ASPECTS.get(a) or (a if a in ("range", "targets", "footprint", "max_count") else None)
 
 
 class KnowledgeBase:
+    """Rules from the Rules Pack, references into the game manual, and the game model's catalogue."""
     def __init__(self, rules, index_path: Path = INDEX, catalog: dict | None = None):
         self.rules = rules
         self.index_path = index_path
@@ -56,9 +59,11 @@ class KnowledgeBase:
     # ---------------------------------------------------------------- structure
     @property
     def built(self) -> bool:
+        """Whether the manual index has been built."""
         return self.index is not None
 
     def subjects(self) -> set[str]:
+        """Every subject the Rules Pack has rules for."""
         return {e.get("subject") for e in self.rules.entries.values() if e.get("subject")}
 
     def _subject_of_topic(self, topic: str) -> str | None:
@@ -70,6 +75,7 @@ class KnowledgeBase:
         return None
 
     def manual_refs(self, subject: str) -> list[dict]:
+        """Manual paragraphs that mention a subject."""
         if not self.index:
             return []
         out = []
@@ -95,6 +101,7 @@ class KnowledgeBase:
                 "note": "Proofstrike game model (original stats), not the real game's value"}
 
     def lookup(self, subject: str, aspect: str, th: int | None = None) -> dict:
+        """Look up one rule: the sourced value with its source, or "unknown" with the reason; never a guess."""
         subj = slug(subject)
         if subj not in self.subjects():
             subj = self._subject_of_topic(subject) or subj
@@ -123,6 +130,7 @@ class KnowledgeBase:
         return out
 
     def coverage(self) -> dict:
+        """Per manual chapter: how many topics are backed by a sourced rule and how many are unknown."""
         if not self.index:
             return {"built": False}
         chapters, sourced, unknown = [], 0, 0
@@ -140,6 +148,7 @@ class KnowledgeBase:
 
 @lru_cache(maxsize=1)
 def engine_catalog() -> dict | None:
+    """The game model's building catalogue, or None when the engine is not available."""
     try:
         from sim import engine as E
         return E.call("catalog") if E.available() else None

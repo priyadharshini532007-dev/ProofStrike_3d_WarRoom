@@ -62,6 +62,7 @@ class Detection(Strict):
 
     @model_validator(mode="after")
     def tile_inside_grid(self):
+        """A detection's tile must lie on the 44 x 44 grid."""
         x, y = self.tile
         if not (0 <= x < GRID_TILES and 0 <= y < GRID_TILES):
             raise ValueError(f"tile {self.tile} is outside the 44x44 grid")
@@ -81,6 +82,7 @@ class Fact(Strict):
 
     @model_validator(mode="after")
     def detection_only_on_base_facts(self):
+        """Base-map facts (B-) carry a detection; other facts do not."""
         if self.id.startswith("B-") and self.detection is None:
             raise ValueError("B- (base map) facts need a detection")
         if not self.id.startswith("B-") and self.detection is not None:

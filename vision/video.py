@@ -26,10 +26,12 @@ SAMPLES = 24
 
 
 class VideoError(ValueError):
+    """A video that cannot be read, is too long or has no usable frame."""
     pass
 
 
 def sharpness(frame: np.ndarray) -> float:
+    """Sharpness of a frame (variance of the Laplacian); used to pick the clearest frames."""
     grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     return float(cv2.Laplacian(grey, cv2.CV_64F).var())
 

@@ -38,6 +38,7 @@ TAG_RE = re.compile(r"^#[0289PYLQGRJCUV]{3,12}$")
 
 
 class SourceError(RuntimeError):
+    """The official API could not be reached or refused the request, and no usable cached copy exists."""
     pass
 
 
@@ -46,6 +47,7 @@ class PrivateWarLog(SourceError):
 
 
 def norm_tag(tag: str) -> str:
+    """A player or clan tag in canonical form (#, upper case, letter O read as zero); raises on an invalid tag."""
     t = tag.strip().upper().replace("O", "0")
     t = t if t.startswith("#") else "#" + t
     if not TAG_RE.match(t):
@@ -54,6 +56,7 @@ def norm_tag(tag: str) -> str:
 
 
 def utcnow() -> datetime:
+    """The current UTC time."""
     return datetime.now(UTC)
 
 
@@ -64,6 +67,7 @@ class FactIds:
         self.n, self.prefix = start - 1, prefix
 
     def __call__(self) -> str:
+        """The next fact id."""
         self.n += 1
         return f"{self.prefix}-{self.n:03d}"
 
@@ -71,6 +75,7 @@ class FactIds:
 # ---------------------------------------------------------------- API client
 
 class CocApi:
+    """A minimal client for the official Clash of Clans API (read-only; needs COC_API_TOKEN)."""
     def __init__(self, token: str | None = None, transport: httpx.BaseTransport | None = None,
                  base: str = API_BASE, timeout: float = 10.0):
         self.token = token if token is not None else os.environ.get("COC_API_TOKEN", "")
@@ -98,25 +103,31 @@ class CocApi:
         return r.json()
 
     def get_player(self, tag: str) -> dict:
+        """A player's public profile."""
         return self._call("GET", f"/players/{quote(norm_tag(tag))}")
 
     def verify_player_token(self, tag: str, player_token: str) -> bool:
+        """Whether a player's in-game API token matches the tag (proves account ownership without any password)."""
         data = self._call("POST", f"/players/{quote(norm_tag(tag))}/verifytoken", json={"token": player_token})
         return data.get("status") == "ok"
 
     def get_current_war(self, clan_tag: str) -> dict:
+        """A clan's current war."""
         return self._call("GET", f"/clans/{quote(norm_tag(clan_tag))}/currentwar")
 
     def get_league_group(self, clan_tag: str) -> dict:
+        """A clan's Clan War League group."""
         return self._call("GET", f"/clans/{quote(norm_tag(clan_tag))}/currentwar/leaguegroup")
 
     def get_league_war(self, war_tag: str) -> dict:
+        """One Clan War League war."""
         return self._call("GET", f"/clanwarleagues/wars/{quote(norm_tag(war_tag))}")
 
 
 # ---------------------------------------------------------------- JSON -> facts
 
 def player_facts(player: dict, fetched_at: datetime, source: str, ids: Callable[[], str]) -> list[Fact]:
+    """Account facts from a player profile: Town Hall, heroes, troops, spells and equipment levels."""
     status = "confirmed"
     out = [Fact(id=ids(), kind="account.town_hall", subject="Town Hall", value=int(player["townHallLevel"]),
                 source=source, fetched_at=fetched_at, status=status)]
@@ -152,6 +163,7 @@ def typed_player_facts(form: dict, ids: Callable[[], str], when: datetime | None
 
 
 def war_facts(war: dict, fetched_at: datetime, ids: Callable[[], str], source="official_api:get_current_war") -> list[Fact]:
+    """Facts about a clan's current war: state and timing."""
     out = [Fact(id=ids(), kind="war.state", subject="current war", value=war.get("state"), source=source,
                 fetched_at=fetched_at, status="confirmed")]
     for key, label in (("preparationStartTime", "war.preparation_start"), ("startTime", "war.start"),
@@ -163,6 +175,7 @@ def war_facts(war: dict, fetched_at: datetime, ids: Callable[[], str], source="o
 
 
 def league_facts(group: dict, fetched_at: datetime, ids: Callable[[], str]) -> list[Fact]:
+    """Facts about a Clan War League group: state, season and rounds."""
     rounds = group.get("rounds", [])
     return [Fact(id=ids(), kind="cwl.group", subject="Clan War League",
                  value={"state": group.get("state"), "season": group.get("season"), "rounds": len(rounds)},
@@ -186,6 +199,7 @@ def _coc_time(s: str) -> str:
 
 @dataclass
 class SourceResult:
+    """Account facts and where they came from: live API, cached copy or typed by the player."""
     facts: list[Fact]
     mode: str                         # live | cache | typed
     fetched_at: datetime
@@ -194,11 +208,13 @@ class SourceResult:
 
 
 def cache_path(tag: str, cache_dir: Path = CACHE_DIR) -> Path:
+    """Where the cached copy of a player's profile is kept."""
     return cache_dir / f"player_{norm_tag(tag)[1:]}.json"
 
 
 def load_player(tag: str, api: CocApi | None = None, ids: Callable[[], str] | None = None,
                 cache_dir: Path = CACHE_DIR, now: datetime | None = None) -> SourceResult:
+    """A player's account facts from the official API, falling back to the last cached copy (labelled as cached)."""
     ids = ids or FactIds()
     now = now or utcnow()
     path = cache_path(tag, cache_dir)

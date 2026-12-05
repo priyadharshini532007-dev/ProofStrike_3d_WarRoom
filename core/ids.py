@@ -13,6 +13,7 @@ import threading
 
 
 class RunIds:
+    """Sequential ids per run (B-001, C-001, V-001 ...), continuing from what the ledger already holds."""
     TABLE = {"B": "facts", "F": "facts", "T": "facts", "C": "claims", "V": "verdicts"}
 
     def __init__(self, ledger=None):
@@ -24,9 +25,11 @@ class RunIds:
                 self._n[p] = max([int(r[0].split("-")[1]) for r in rows] + [0])
 
     def next(self, prefix: str) -> str:
+        """The next id for a prefix, thread-safe."""
         with self._lock:
             self._n[prefix] = self._n.get(prefix, 0) + 1
             return f"{prefix}-{self._n[prefix]:03d}"
 
     def fn(self, prefix: str):
+        """A function that returns the next id for a prefix."""
         return lambda: self.next(prefix)

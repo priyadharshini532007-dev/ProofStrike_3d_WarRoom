@@ -89,14 +89,17 @@ def _encode(v: Any) -> str:
 
 
 def canonical_json(value: Any) -> str:
+    """Canonical JSON (sorted keys, fixed number formatting) so equal records always hash the same."""
     return _encode(_plain(value))
 
 
 def sha256_hex(data: bytes | str) -> str:
+    """SHA-256 of bytes or UTF-8 text, as hex."""
     if isinstance(data, str):
         data = data.encode("utf-8")
     return hashlib.sha256(data).hexdigest()
 
 
 def hash_record(value: Any) -> str:
+    """SHA-256 of a record's canonical JSON."""
     return sha256_hex(canonical_json(value))

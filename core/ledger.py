@@ -69,10 +69,12 @@ CREATE TABLE IF NOT EXISTS events (
 
 
 class LedgerError(RuntimeError):
+    """The ledger cannot be written or its chain is broken."""
     pass
 
 
 def now_iso() -> str:
+    """The current UTC time as an ISO 8601 string with milliseconds and a Z suffix."""
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
@@ -251,6 +253,7 @@ class Ledger:
     # ------------------------------------------------------------ runs and events (state, not chained)
 
     def upsert_run(self, run_id: str, **fields) -> None:
+        """Create or update a run's row (status, hashes, timing)."""
         with self._lock:
             row = self.db.execute("SELECT run_id FROM runs WHERE run_id=?", (run_id,)).fetchone()
             if row is None:
@@ -263,23 +266,28 @@ class Ledger:
             self.db.commit()
 
     def store_event(self, envelope: dict) -> None:
+        """Store a broadcast event so a reconnecting client can replay it."""
         with self._lock:
             self.db.execute("INSERT INTO events(run_id, seq, type, body) VALUES (?,?,?,?)",
                             (envelope["run_id"], envelope["seq"], envelope["type"], canonical_json(envelope)))
             self.db.commit()
 
     def last_event_seq(self, run_id: str) -> int:
+        """The highest event sequence number stored for a run (0 when none)."""
         return self.db.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE run_id=?", (run_id,)).fetchone()[0]
 
     def events(self, run_id: str, after: int = 0) -> list[dict]:
+        """A run's stored events after a sequence number, in order."""
         rows = self.db.execute("SELECT body FROM events WHERE run_id=? AND seq>? ORDER BY seq", (run_id, after))
         return [json.loads(r["body"]) for r in rows]
 
     def runs(self) -> list[dict]:
+        """All runs, newest first."""
         rows = self.db.execute("SELECT * FROM runs ORDER BY started_at DESC, run_id DESC")
         return [dict(r) for r in rows]
 
     def run(self, run_id: str) -> dict | None:
+        """One run's row, or None."""
         row = self.db.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
         return dict(row) if row else None
 
@@ -287,13 +295,16 @@ class Ledger:
 
     @property
     def head(self) -> str:
+        """The hash of the latest ledger line."""
         return self._head
 
     @property
     def seq(self) -> int:
+        """The sequence number of the latest ledger line."""
         return self._seq
 
     def read_lines(self, after: int = 0) -> Iterable[dict]:
+        """Ledger lines from the JSONL file after a sequence number."""
         if not self.jsonl.exists():
             return []
         out = []
@@ -305,6 +316,7 @@ class Ledger:
         return out
 
     def line(self, seq: int) -> dict | None:
+        """One ledger line by sequence number, or None."""
         row = self.db.execute("SELECT * FROM ledger WHERE seq=?", (seq,)).fetchone()
         if row is None:
             return None
@@ -313,10 +325,12 @@ class Ledger:
         return d
 
     def by_hash(self, h: str) -> dict | None:
+        """The ledger line with this hash, or None."""
         row = self.db.execute("SELECT seq FROM ledger WHERE hash=?", (h,)).fetchone()
         return self.line(row["seq"]) if row else None
 
     def fact(self, fact_id: str) -> dict | None:
+        """The latest version of a fact, or None."""
         row = self.db.execute("SELECT * FROM facts WHERE id=?", (fact_id,)).fetchone()
         if row is None:
             return None
@@ -326,6 +340,7 @@ class Ledger:
         return d
 
     def facts(self, run_id: str | None = None, prefix: str | None = None) -> list[dict]:
+        """Facts, optionally of one run and one id prefix."""
         q, args = "SELECT id FROM facts WHERE 1=1", []
         if run_id is not None:
             q += " AND (run_id=? OR run_id IS NULL)"
@@ -359,6 +374,7 @@ class Ledger:
             return dict(self._verified[1])
 
     def close(self) -> None:
+        """Close the database connection."""
         self.db.close()
 
 

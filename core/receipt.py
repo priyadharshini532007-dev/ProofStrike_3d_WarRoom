@@ -21,6 +21,7 @@ from core.schemas import Receipt
 
 def receipt_hash(run_id: str, fact_hashes: list[str], verdict_hashes: list[str], rules_hash: str,
                  image_hash: str) -> str:
+    """The receipt hash: one hash over the run's fact and verdict hashes, the rules hash, image and plan hash."""
     return hash_record({"run_id": run_id, "fact_hashes": fact_hashes, "verdict_hashes": verdict_hashes,
                         "rules_hash": rules_hash, "image_hash": image_hash})
 
@@ -34,6 +35,7 @@ def _latest_hash(ledger: Ledger, table: str, ident: str) -> str:
 
 def make_receipt(ledger: Ledger, run_id: str, fact_ids: list[str], verdict_ids: list[str], rules_hash: str,
                  image_hash: str, *, append: bool = True) -> tuple[Receipt, dict | None]:
+    """Build a run's receipt from the latest hash of every fact and verdict it relied on."""
     fact_hashes = [_latest_hash(ledger, "facts", f) for f in sorted(set(fact_ids))]
     verdict_hashes = [_latest_hash(ledger, "verdicts", v) for v in sorted(set(verdict_ids))]
     rh = receipt_hash(run_id, fact_hashes, verdict_hashes, rules_hash, image_hash)
@@ -44,6 +46,7 @@ def make_receipt(ledger: Ledger, run_id: str, fact_ids: list[str], verdict_ids: 
 
 
 def verify_receipt(ledger: Ledger, receipt: Receipt | dict) -> dict:
+    """Check that every hash in a receipt is still in the ledger and the receipt hash recomputes."""
     r = receipt if isinstance(receipt, Receipt) else Receipt.model_validate(receipt)
     problems = []
     for h in r.fact_hashes + r.verdict_hashes:

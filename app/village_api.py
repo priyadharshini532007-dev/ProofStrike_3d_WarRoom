@@ -21,11 +21,13 @@ from sources import account as ACC
 
 
 class Cost(BaseModel):
+    """The cost of an upgrade in one resource, as the game shows it."""
     res: Literal["gold", "elixir", "dark"]
     amount: float = Field(..., ge=0, le=1e9)
 
 
 class UpgradeIn(BaseModel):
+    """One upgrade to schedule: duration and priority as entered, optional cost, prerequisites and deadline."""
     name: str = Field(..., min_length=1, max_length=60)
     kind: Literal["building", "hero", "lab"]
     hours: float = Field(..., gt=0, le=24 * 30)
@@ -36,12 +38,14 @@ class UpgradeIn(BaseModel):
 
 
 class WarIn(BaseModel):
+    """A war window during which no hero may be under upgrade."""
     label: str = Field("war", max_length=40)
     start_h: float = Field(..., ge=0, le=24 * 60)
     end_h: float = Field(..., gt=0, le=24 * 60)
 
 
 class VillageReq(BaseModel):
+    """Everything Build Mode plans from: builders, Laboratory, resources, storage caps, war days and upgrades."""
     builders: list[float] = Field(..., min_length=1, max_length=7)       # hours until each builder is free
     lab_h: float = Field(0, ge=0, le=24 * 30)
     resources: dict[Literal["gold", "elixir", "dark"], float] = {}
@@ -90,6 +94,7 @@ def war_windows(clan_tag: str, now: datetime, api=None) -> list[dict]:
 
 
 def make_router(ledger, require_profile) -> APIRouter:
+    """The Build Mode route: a verified upgrade plan, re-checked by GUARDIAN and sealed in the ledger."""
     router = APIRouter()
 
     @router.post("/village/plan")

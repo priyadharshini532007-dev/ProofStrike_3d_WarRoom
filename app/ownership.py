@@ -20,16 +20,19 @@ PUBLIC_KINDS = ("rules_load",)                       # lines with no run that sa
 
 
 def claim_run(ledger: Ledger, run_id: str, profile_id: str) -> None:
+    """Record in the ledger which profile started a run (written once, before any of the run's events)."""
     ledger.append("profile", {"run": run_id, "owner": profile_id}, ref=f"owner:{run_id}")
 
 
 def owner_of(ledger: Ledger, run_id: str) -> str | None:
+    """The profile that started a run, or None for runs recorded before ownership existed."""
     row = ledger.db.execute("SELECT body FROM ledger WHERE kind='profile' AND ref=? ORDER BY seq LIMIT 1",
                             (f"owner:{run_id}",)).fetchone()
     return json.loads(row["body"])["owner"] if row else None
 
 
 def owners(ledger: Ledger) -> dict[str, str]:
+    """Every run id mapped to the profile that started it, read in one pass over the ledger."""
     out: dict[str, str] = {}
     for r in ledger.db.execute("SELECT ref, body FROM ledger WHERE kind='profile' AND ref LIKE 'owner:%' ORDER BY seq"):
         out.setdefault(r["ref"][len("owner:"):], json.loads(r["body"])["owner"])
@@ -37,15 +40,18 @@ def owners(ledger: Ledger) -> dict[str, str]:
 
 
 def visible(owned: dict[str, str], run_id: str | None, profile_id: str) -> bool:
+    """Whether a profile may see a run: its own runs and runs with no recorded owner."""
     return owned.get(run_id, profile_id) == profile_id
 
 
 def require_owner(ledger: Ledger, run_id: str, profile: dict) -> None:
+    """Refuse (403) when another profile started the run."""
     if owner_of(ledger, run_id) not in (None, profile["id"]):
         raise HTTPException(403, "another profile started this run: only that profile can read or change it")
 
 
 def ledger_view(ledger: Ledger, profile_id: str) -> list[dict]:
+    """The ledger lines a profile may read; other profiles' lines are reduced to their hashes so the chain still verifies."""
     owned = owners(ledger)
     worlds = {r["id"] for r in ledger.db.execute("SELECT id FROM worlds WHERE profile_id=?", (profile_id,))}
     out = []

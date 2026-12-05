@@ -38,6 +38,7 @@ RES = ("gold", "elixir", "dark")
 
 @dataclass
 class Item:
+    """One upgrade to schedule: duration, priority, kind (building, hero or lab), prerequisites and optional deadline."""
     id: str
     name: str
     kind: str
@@ -50,6 +51,7 @@ class Item:
 
 @dataclass
 class Village:
+    """What the planner starts from: when each builder and the Laboratory are free, resources, caps and war windows."""
     builders: list[float]             # hours until each builder is free (0 = free now)
     lab: float = 0.0                  # hours until the Laboratory is free
     resources: dict = field(default_factory=dict)
@@ -246,6 +248,8 @@ def afford(plan: list[dict], resources: dict) -> list[dict]:
 
 
 def metrics(v: Village, plan: list[dict]) -> dict:
+    """Plan quality numbers: finish time, builder and Laboratory idle hours, hero-war conflicts, item count and
+    upgrades not affordable now."""
     end = max([r["end_h"] for r in plan] + [0.0])
     idle = 0.0
     for b, free in enumerate(v.builders):

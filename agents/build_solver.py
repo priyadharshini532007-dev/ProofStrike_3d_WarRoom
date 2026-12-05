@@ -29,6 +29,8 @@ def _down(hours: float) -> int:
 
 
 def solve(workers: dict[str, float], items: list, wars: list[dict]) -> tuple[dict, bool] | None:
+    """Solve the Build Mode schedule with CP-SAT, one objective after another; None when OR-Tools is missing or
+    finds no schedule in its time limit."""
     try:
         from ortools.sat.python import cp_model
     except ImportError:

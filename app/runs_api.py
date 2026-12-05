@@ -42,11 +42,13 @@ BAD_FORM = "account must be a JSON object and taps a JSON list of two [x, y] poi
 
 
 class AccountReq(BaseModel):
+    """A player tag to read from the official Clash of Clans API."""
     tag: str
     api_token: str | None = None
 
 
 class Correction(BaseModel):
+    """A player's correction of one detected building in a run."""
     run_id: str
     kind: str
     cls: str | None = None
@@ -55,10 +57,12 @@ class Correction(BaseModel):
 
 
 class VerifyReq(BaseModel):
+    """Verify the whole ledger, or record a verification line for one run."""
     run_id: str | None = None
 
 
 class ApprovalReq(BaseModel):
+    """The player's decision on the verified attack plan, with an optional note."""
     decision: str
     note: str | None = None
 
@@ -81,6 +85,7 @@ def owned_run(run_id: str, request: Request, prof: dict = Depends(profile)) -> s
 
 @router.post("/api/account")
 def account(req: AccountReq, prof: dict = Depends(profile)):
+    """Read a player's public profile from the official API as account facts (503 when the API is unavailable)."""
     try:
         res = ACC.load_player(req.tag)
     except ACC.SourceError as exc:
@@ -97,6 +102,7 @@ def account(req: AccountReq, prof: dict = Depends(profile)):
 
 @router.post("/api/account/typed")
 def account_typed(form: dict, prof: dict = Depends(profile)):
+    """Account facts typed in by the player, checked and labelled as typed (422 on a bad value)."""
     try:
         facts = ACC.typed_player_facts(form, ACC.FactIds())
     except (ACC.SourceError, ValueError, TypeError) as exc:          # typed by a person: a bad value is a 422, not a crash
@@ -170,6 +176,8 @@ def start_run(request: Request, screenshot: UploadFile | None = File(None), vide
               th_level: int = Form(...), account: str = Form("{}"), taps: str = Form(""),
               prof: dict = Depends(profile)):
     # a plain def: FastAPI runs it on a worker thread, so detection never blocks the SSE stream
+    """Start an analysis from a screenshot or a video: checked, bounded upload; the agents run in the background
+    and their events stream on /api/stream (202)."""
     if (screenshot is None) == (video is None):
         raise HTTPException(422, "send exactly one of: screenshot (PNG/JPG) or video")
     acct, tap_pts = _form(th_level, account, taps)
@@ -192,6 +200,7 @@ def start_run(request: Request, screenshot: UploadFile | None = File(None), vide
 # ------------------------------------------------------------------ reading and checking a run
 
 def summary(ledger, run_id: str) -> dict:
+    """One run's record: status, facts, claims with their latest verdicts, receipt and timing."""
     claims = [json.loads(r["body"]) for r in ledger.db.execute("SELECT body FROM claims WHERE run_id=? ORDER BY seq", (run_id,))]
     latest = {r["claim_id"]: json.loads(r["body"])
               for r in ledger.db.execute("SELECT claim_id, body FROM verdicts WHERE run_id=? ORDER BY seq", (run_id,))}
@@ -203,11 +212,13 @@ def summary(ledger, run_id: str) -> dict:
 
 @router.get("/api/runs/{run_id}")
 def run_summary(request: Request, run_id: str = Depends(owned_run)):
+    """One of the profile's runs (404 unknown, 403 another profile's)."""
     return summary(request.app.state.ledger, run_id)
 
 
 @router.get("/api/facts/{fact_id}")
 def get_fact(fact_id: str, request: Request, prof: dict = Depends(profile)):
+    """One fact with its source, confidence and status; only from the profile's own runs."""
     ledger = request.app.state.ledger
     f = ledger.fact(fact_id)
     if f is None:
@@ -219,6 +230,7 @@ def get_fact(fact_id: str, request: Request, prof: dict = Depends(profile)):
 
 @router.post("/api/facts/{fact_id}/correct")
 def correct(fact_id: str, req: Correction, request: Request, prof: dict = Depends(profile)):
+    """Apply a correction to a fact in the profile's own run and return the re-judged claims."""
     st = request.app.state
     require_owner(st.ledger, req.run_id, prof)
     try:
@@ -229,6 +241,7 @@ def correct(fact_id: str, req: Correction, request: Request, prof: dict = Depend
 
 @router.post("/api/ledger/verify")
 def verify(request: Request, req: VerifyReq = VerifyReq(), prof: dict = Depends(profile)):
+    """Verify the hash chain of the whole ledger, or of one of the profile's runs (recorded as a ledger line)."""
     st = request.app.state
     if not req.run_id:
         return st.ledger.verify()
@@ -244,6 +257,7 @@ def verify(request: Request, req: VerifyReq = VerifyReq(), prof: dict = Depends(
 
 @router.get("/api/receipts/{receipt_hash}/verify")
 def receipt_verify(receipt_hash: str, request: Request, prof: dict = Depends(profile)):
+    """Check a run receipt against the ledger: the hash it seals and whether the chain still verifies."""
     ledger = request.app.state.ledger
     row = ledger.db.execute("SELECT run_id, body FROM receipts WHERE receipt_hash=?", (receipt_hash,)).fetchone()
     if row is None:
@@ -254,11 +268,13 @@ def receipt_verify(receipt_hash: str, request: Request, prof: dict = Depends(pro
 
 @router.get("/api/ledger/lines")
 def ledger_lines(request: Request, prof: dict = Depends(profile)):
+    """The ledger lines this profile may read; other profiles' lines appear as hashes only."""
     return {"lines": ledger_view(request.app.state.ledger, prof["id"]), "proof_wording": PROOF_WORDING}
 
 
 @router.post("/api/runs/{run_id}/baseline")
 def baseline(request: Request, run_id: str = Depends(owned_run)):     # spends a model call: the run's owner only
+    """Compare the verified answer with a plain model answer for one run (spends one model call; owner only)."""
     st = request.app.state
     row = st.ledger.db.execute("SELECT body FROM ledger WHERE run_id=? AND kind='run' AND ref='baseline' "
                                "ORDER BY seq DESC LIMIT 1", (run_id,)).fetchone()
@@ -278,6 +294,7 @@ def baseline(request: Request, run_id: str = Depends(owned_run)):     # spends a
 
 @router.post("/api/runs/{run_id}/approval")
 def approval(req: ApprovalReq, request: Request, run_id: str = Depends(owned_run)):
+    """Record the player's approval or rejection of the attack plan in the ledger."""
     st = request.app.state
     if req.decision not in ("approved", "rejected"):
         raise HTTPException(422, "decision must be 'approved' or 'rejected'")
@@ -300,6 +317,7 @@ def approval(req: ApprovalReq, request: Request, run_id: str = Depends(owned_run
 
 @router.get("/prep")
 def prep(request: Request, prof: dict = Depends(profile)):
+    """The profile's latest run, ready to review."""
     ledger = request.app.state.ledger
     owned = owners(ledger)
     mine = [r for r in ledger.runs() if visible(owned, r["run_id"], prof["id"])]

@@ -239,6 +239,7 @@ class Record:
 
     @classmethod
     def load(cls, ledger: Ledger, profile_id: str | None, signed_in: bool = True) -> Record:
+        """Read the ledger once for the agent profiles: only runs the signed-in profile may read, none when signed out."""
         owned = owners(ledger) if profile_id else {}                # a profile sees only the runs it may read
         runs = {r["run_id"]: r for r in ledger.runs()
                 if signed_in and r.get("mode") in (None, "live") and (not profile_id or visible(owned, r["run_id"], profile_id))}

@@ -44,16 +44,19 @@ RUN_ID_RE = re.compile(r"^(R|DEV)-[0-9]{8}-[0-9]{4}$")
 
 
 class EventError(ValueError):
+    """An event envelope that breaks contracts/events.schema.json; it is never broadcast."""
     pass
 
 
 def load_validator() -> Draft202012Validator:
+    """The JSON Schema validator for event envelopes (contracts/events.schema.json, draft 2020-12)."""
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)
 
 
 def validation_errors(validator: Draft202012Validator, envelope: dict) -> list[str]:
+    """Every way an envelope breaks the contract, as readable messages; an empty list means it is valid."""
     errs = [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}" for e in validator.iter_errors(envelope)]
     try:
         datetime.fromisoformat(envelope.get("ts", "").replace("Z", "+00:00"))
@@ -69,6 +72,7 @@ def sse_format(envelope: dict) -> str:
 
 
 class EventBus:
+    """Writes each event to the ledger first, then broadcasts it to the live subscribers (server-sent events)."""
     def __init__(self, ledger: Ledger):
         self.ledger = ledger
         self.validator = load_validator()
@@ -78,6 +82,7 @@ class EventBus:
     # ------------------------------------------------------------ run ids
 
     def new_run_id(self, when: datetime | None = None) -> str:
+        """The next free run id for the day, R-YYYYMMDD-NNNN, allocated under a lock so parallel uploads never collide."""
         day = (when or datetime.now(UTC)).strftime("%Y%m%d")
         with self._lock:
             rows = self.ledger.db.execute("SELECT run_id FROM runs WHERE run_id LIKE ?", (f"R-{day}-%",)).fetchall()
@@ -152,6 +157,7 @@ class EventBus:
     # ------------------------------------------------------------ subscribers
 
     def subscribe(self, run_id: str | None = None) -> asyncio.Queue:
+        """A queue that receives every new event (or one run's events) on the caller's event loop."""
         loop = asyncio.get_running_loop()
         q: asyncio.Queue = asyncio.Queue(maxsize=10000)
         with self._lock:
@@ -159,6 +165,7 @@ class EventBus:
         return q
 
     def unsubscribe(self, q: asyncio.Queue) -> None:
+        """Stop delivering events to a queue (the stream closed or its loop ended)."""
         with self._lock:
             self._subs = {s for s in self._subs if s[1] is not q}
 
@@ -199,6 +206,7 @@ async def live_events(bus: EventBus, request: Request, q: asyncio.Queue, run_id:
 
 
 def make_router(bus: EventBus, require_profile) -> APIRouter:
+    """The /api/stream, /api/runs and /api/runs/{id}/events routes; every read is limited to the profile's own runs."""
     router = APIRouter()
 
     @router.get("/stream")

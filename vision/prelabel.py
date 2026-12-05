@@ -21,6 +21,7 @@ MODEL_ID = "IDEA-Research/grounding-dino-tiny"
 
 
 def load_model():
+    """Load the zero-shot detector used to pre-label screenshots for review (offline tool)."""
     try:
         import torch  # noqa: F401
         from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
@@ -31,6 +32,7 @@ def load_model():
 
 
 def prelabel(image_path: Path, processor, model, box_thr=0.3, text_thr=0.25) -> dict:
+    """Pre-label one screenshot: boxes and labels for a person to check, never used as ground truth unreviewed."""
     import torch
     from PIL import Image
     img = Image.open(image_path).convert("RGB")
@@ -54,6 +56,7 @@ def prelabel(image_path: Path, processor, model, box_thr=0.3, text_thr=0.25) -> 
 
 
 def main():
+    """Pre-label every image in a folder into data/prelabels."""
     src = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data" / "raw"
     out = ROOT / "data" / "prelabels"
     out.mkdir(parents=True, exist_ok=True)

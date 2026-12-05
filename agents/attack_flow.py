@@ -74,6 +74,8 @@ def guard(pick, limits, timeline, risks=()):
 
 
 def tactician(bus, run_id, facts, llm, ids, objections=None, previous=None):
+    """GRAND WARDEN's typed claims from the language model, with one retry on a malformed answer; without a model
+    the step is reported as skipped, never invented."""
     bus.emit(run_id, "agent.started", "tactician", {"agent": "tactician"})
     if llm is None:
         bus.emit(run_id, "agent.progress", "tactician", {"agent": "tactician", "stage": "failed_safely"})

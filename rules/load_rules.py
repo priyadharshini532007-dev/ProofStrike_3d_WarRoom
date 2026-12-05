@@ -32,11 +32,13 @@ STALE_TEXT = "Rules Pack may be out of date: a newer game update ({latest}) came
 
 
 class RulesError(ValueError):
+    """The Rules Pack file is missing, malformed or has an invalid entry."""
     pass
 
 
 @dataclass
 class RulesPack:
+    """The loaded Rules Pack: every sourced rule with its status, plus the file's hash and version."""
     path: Path
     hash: str
     version: str
@@ -54,22 +56,27 @@ class RulesPack:
         return None
 
     def lookup(self, rule: str, subject: str) -> tuple[Any, str | None, str]:
+        """A rule's value, id and status for a subject; (None, None, "unknown") when the pack has no such rule."""
         e = self._find(rule, subject)
         if e is None:
             return None, None, "unknown"
         return e.get("value"), e["id"], e["status"]
 
     def range_of(self, cls: str):
+        """A defence's range in tiles, with the rule id and status."""
         return self.lookup("range", cls)
 
     def min_range_of(self, cls: str):
+        """A defence's minimum range (blind spot) in tiles, with the rule id and status."""
         e = self._find("range", cls)
         return (e.get("min", 0) if e else None), (e["id"] if e else None), (e["status"] if e else "unknown")
 
     def footprint_of(self, cls: str):
+        """A building's footprint in tiles, with the rule id and status."""
         return self.lookup("footprint", cls)
 
     def max_count(self, cls: str, th: int):
+        """How many of a building a Town Hall level allows, with the rule id and status."""
         value, rid, status = self.lookup("max_count", cls)
         if isinstance(value, dict):
             value = value.get(str(th))
@@ -85,6 +92,8 @@ def _date(v) -> date | None:
 
 
 def validate_entry(e: dict) -> list[str]:
+    """Every problem with one Rules Pack entry: missing keys, bad status or id, no sources, a source without a
+    URL, a confirmed rule without a read date, a contested rule without two sources."""
     errs = []
     rid = e.get("id", "?")
     for key in ("id", "rule", "status", "sources", "valid_from"):
@@ -111,6 +120,8 @@ def validate_entry(e: dict) -> list[str]:
 
 
 def load(path: str | Path = DEFAULT_PATH, latest_game_update: str | None = None) -> RulesPack:
+    """Load and validate the Rules Pack. When the given latest game update is newer than the pack was checked
+    against, a stale banner says so; provisional entries are listed."""
     path = Path(path)
     raw = path.read_bytes()
     doc = yaml.safe_load(raw)
@@ -146,6 +157,7 @@ def _jsonable(v):
 
 
 def footprint_mismatches(pack: RulesPack) -> list[str]:
+    """Buildings whose footprint in the Rules Pack differs from the shared asset contract."""
     contract = json.loads(CONTRACT.read_text(encoding="utf-8"))["asset_footprint_tiles"]
     out = []
     for cls, n in contract.items():

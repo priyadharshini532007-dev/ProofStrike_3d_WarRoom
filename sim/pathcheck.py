@@ -25,6 +25,7 @@ MOVES = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
 
 @dataclass
 class Trace:
+    """A traced path: tiles, cost and how many tiles of each defence's range it crosses."""
     path: list[tuple[int, int]]
     cost: float
     exposure: dict[str, int] = field(default_factory=dict)
@@ -34,6 +35,7 @@ class Trace:
 
 
 def occupancy(facts: dict) -> tuple[set, set, dict]:
+    """Blocked tiles, wall tiles and which building owns each tile."""
     blocked, walls, owner = set(), set(), {}
     for f in buildings(facts):
         d = f["detection"]
@@ -47,6 +49,7 @@ def occupancy(facts: dict) -> tuple[set, set, dict]:
 
 
 def goal_tiles(f: dict, blocked: set) -> set:
+    """The free tiles next to a building, where troops can reach it."""
     d = f["detection"]
     x, y = d["tile"]
     n = d["size"]
@@ -59,6 +62,7 @@ def goal_tiles(f: dict, blocked: set) -> set:
 
 
 def astar(start, goals: set, blocked: set, walls: set, wall_cost: float, diagonal=True):
+    """A* from a start tile to the nearest goal; walls cost extra instead of blocking when breakable."""
     if not goals:
         return None, math.inf
     gx = sorted(goals)
@@ -100,6 +104,7 @@ def astar(start, goals: set, blocked: set, walls: set, wall_cost: float, diagona
 
 
 def exposure_of(path, facts: dict, rules) -> dict[str, int]:
+    """How many path tiles lie inside each accepted defence's range."""
     out = {}
     for f in buildings(facts):
         if f["status"] not in ("accepted", "confirmed", "confirm"):
@@ -114,6 +119,7 @@ def exposure_of(path, facts: dict, rules) -> dict[str, int]:
 
 
 def trace(facts: dict, rules, start, target_id: str) -> Trace:
+    """Trace the lead troop's path to a target building and its exposure to defences."""
     model, _, _ = rules.lookup("path_model", "lead_hero")
     model = model or {"walls_block": True, "diagonal": True, "wall_break_cost": 6}
     blocked, walls, _ = occupancy(facts)

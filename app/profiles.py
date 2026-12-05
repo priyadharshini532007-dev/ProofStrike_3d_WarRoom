@@ -58,6 +58,7 @@ def _now() -> str:
 
 
 def load_secret(store_dir: Path) -> bytes:
+    """The HMAC key for session cookies: PROOFSTRIKE_SECRET when set, else a random key kept in store/session.key."""
     env = os.environ.get("PROOFSTRIKE_SECRET")
     if env:
         return env.encode()
@@ -79,10 +80,12 @@ def hash_passphrase(passphrase: str, salt: bytes | None = None) -> str:
 
 
 def check_passphrase(passphrase: str, stored: str) -> bool:
+    """Constant-time check of a passphrase against its stored scrypt hash."""
     return hmac.compare_digest(hash_passphrase(passphrase, bytes.fromhex(stored.split("$", 1)[0])), stored)
 
 
 def sign(secret: bytes, profile_id: str, issued: int | None = None, generation: int = 0) -> str:
+    """A session token "<profile>.<generation>.<issued>.<HMAC>"; bumping the generation revokes every older token."""
     issued = int(issued if issued is not None else time.time())
     msg = f"{profile_id}.{generation}.{issued}"
     return f"{msg}.{hmac.new(secret, msg.encode(), hashlib.sha256).hexdigest()}"
@@ -103,6 +106,7 @@ def unsign(secret: bytes, token: str) -> tuple[str, int] | None:
 
 
 class SessionReq(BaseModel):
+    """Sign in to a profile by id, or create one with a name (a passphrase for this app only, never a game login)."""
     name: str | None = Field(None, min_length=1, max_length=40)
     player_tag: str | None = None
     profile_id: str | None = None
@@ -110,6 +114,7 @@ class SessionReq(BaseModel):
 
 
 class WorldReq(BaseModel):
+    """A new simulation world: a starter base, a saved plan or a finished run's base."""
     name: str = Field(..., min_length=1, max_length=40)
     role: str = Field(..., pattern="^(player|opponent)$")
     source: str = Field("starter", pattern="^(starter|plan|run)$")
@@ -120,12 +125,14 @@ class WorldReq(BaseModel):
 
 
 class PlaceReq(BaseModel):
+    """Where to place a building in a world, for the explanation shown before it is placed."""
     kind: str
     x: int
     y: int
 
 
 class ActionReq(BaseModel):
+    """One action in a world (place, move, upgrade or remove a building)."""
     type: str = Field(..., pattern="^(place|move|upgrade|remove)$")
     kind: str | None = None
     x: int | None = None
@@ -194,6 +201,7 @@ class ProfileStore:
 
     # ---------------------------------------------------------------- sessions
     def current(self, request: Request) -> dict | None:
+        """The signed-in profile for a request, or None (missing, forged, expired or revoked cookie)."""
         token = unsign(self.secret, request.cookies.get(COOKIE, ""))
         if not token:
             return None
@@ -201,27 +209,32 @@ class ProfileStore:
         return dict(zip(PROFILE_COLS, r)) if r else None              # signed out since: refused
 
     def require_profile(self, request: Request) -> dict:
+        """The signed-in profile, or 401: used as a FastAPI dependency on every route that reads or changes data."""
         p = self.current(request)
         if not p:
             raise HTTPException(401, "sign in with a local profile first (POST /api/session)")
         return p
 
     def by_id(self, pid: str) -> dict:
+        """A profile by id, or 404."""
         return dict(zip(PROFILE_COLS, self.db.execute("SELECT id, name, player_tag, created_at FROM profiles WHERE id=?",
                                                       (pid,)).fetchone()))
 
     def listing(self) -> list[dict]:
+        """Profiles for the sign-in list: names only, never player tags or passphrase data."""
         rows = self.db.execute("SELECT id, name, created_at, pass_hash FROM profiles ORDER BY created_at").fetchall()
         return [{"id": r[0], "name": r[1], "created_at": r[2], "has_passphrase": bool(r[3])} for r in rows]
 
     @staticmethod
     def long_enough(passphrase: str) -> str:
+        """Hash a new passphrase after checking its length (422 when too short)."""
         if len(passphrase) < MIN_PASSPHRASE:
             raise HTTPException(422, f"choose a passphrase of at least {MIN_PASSPHRASE} characters "
                                      "(for this app only: never your game password)")
         return hash_passphrase(passphrase)
 
     def authenticate(self, pid: str, passphrase: str) -> None:
+        """Check a profile's passphrase, throttling repeated failures; an old profile without one sets it here."""
         r = self.db.execute("SELECT pass_hash FROM profiles WHERE id=?", (pid,)).fetchone()
         if not r:
             raise HTTPException(404, "unknown profile")
@@ -240,6 +253,7 @@ class ProfileStore:
         recent.clear()
 
     def create(self, req: SessionReq) -> str:
+        """Create a profile with a hashed passphrase and return its id."""
         if not req.name or not req.name.strip():
             raise HTTPException(422, "a profile needs a name")
         tag = (req.player_tag or "").strip().upper() or None
@@ -255,6 +269,7 @@ class ProfileStore:
         return pid
 
     def sign_in(self, req: SessionReq, request: Request, response: Response) -> dict:
+        """Sign in (or create a profile) and set the HttpOnly, SameSite=Strict session cookie."""
         if req.profile_id:
             self.authenticate(req.profile_id, req.passphrase)
             pid = req.profile_id
@@ -277,6 +292,7 @@ class ProfileStore:
 
     # ---------------------------------------------------------------- worlds
     def load_world(self, wid: str, prof: dict) -> dict:
+        """A world the profile owns, or 404 (other profiles' worlds are not revealed)."""
         r = self.db.execute(f"SELECT {', '.join(WORLD_COLS)} FROM worlds WHERE id=?", (wid,)).fetchone()  # noqa: S608 - fixed column names
         if not r:
             raise HTTPException(404, "unknown world")
@@ -288,16 +304,19 @@ class ProfileStore:
         return w
 
     def save(self, w: dict) -> None:
+        """Store a world's new state."""
         self.db.execute("UPDATE worlds SET state=?, updated_at=? WHERE id=?", (json.dumps(w["state"]), _now(), w["id"]))
         self.db.commit()
 
     @staticmethod
     def summary(w: dict) -> dict:
+        """The short form of a world shown in lists: name, role, source, hall level and building count."""
         b = w["state"]
         return {"id": w["id"], "name": w["name"], "role": w["role"], "source": w["source"], "updated_at": w["updated_at"],
                 "buildings": len(b["buildings"]), "hall": next((x["level"] for x in b["buildings"] if x["kind"] == "hall"), None)}
 
     def worlds(self, prof: dict) -> dict:
+        """The profile's worlds, oldest first."""
         rows = self.db.execute("SELECT id FROM worlds WHERE profile_id=? ORDER BY created_at", (prof["id"],)).fetchall()
         return {"worlds": [self.summary(self.load_world(r[0], prof)) for r in rows]}
 
@@ -317,6 +336,7 @@ class ProfileStore:
         return r["base"], r["note"]
 
     def create_world(self, req: WorldReq, prof: dict) -> dict:
+        """Create a world from a starter base, a plan or a finished run's base."""
         base, note = self._base(req, prof)
         base["owner"] = "player" if req.role == "player" else "rival"
         if req.role == "player" and req.source != "starter":
@@ -332,17 +352,20 @@ class ProfileStore:
         return {"world": self.summary(self.load_world(wid, prof)), "note": note, "ledger_hash": line["hash"]}
 
     def world(self, wid: str, prof: dict) -> dict:
+        """One world with its full state."""
         w = self.load_world(wid, prof)
         return {**self.summary(w), "now": w["now"], "base": w["state"], "cover": E.call("cover", base=w["state"]),
                 "limits": E.call("limits", base=w["state"], now=w["now"])["limits"],
                 "note": "Proofstrike game model (original rules and stats)."}
 
     def explain(self, wid: str, req: PlaceReq, prof: dict) -> dict:
+        """Explain a placement before it happens: what it covers and what the game model says about it."""
         w = self.load_world(wid, prof)
         exp = E.call("explain_place", base=w["state"], kind=req.kind, x=req.x, y=req.y, now=w["now"])
         return {"explanation": exp, **judge_place(exp, self.est)}
 
     def act(self, wid: str, req: ActionReq, prof: dict) -> dict:
+        """Apply one action to a world; a placement is explained first and its decision recorded in the ledger."""
         w = self.load_world(wid, prof)
         rationale, decision_hash = None, None
         if req.type == "place":
@@ -363,6 +386,7 @@ class ProfileStore:
                 "ledger_hash": line["hash"], "world": self.summary(w)}
 
     def attack(self, aid: str, did: str, prof: dict) -> dict:
+        """Simulate an attack from one of the profile's worlds on another in the game model."""
         a, d = self.load_world(aid, prof), self.load_world(did, prof)
         limits = E.call("limits", base=a["state"], now=a["now"])["limits"]
         feats = E.call("candidate_features", defender=d["state"], limits=limits)

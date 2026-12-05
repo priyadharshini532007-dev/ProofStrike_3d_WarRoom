@@ -20,6 +20,7 @@ VOTES = ("supported", "not_supported", "cant_tell")
 
 
 def vote(claim: Claim, facts: dict, llm: LLM, tactician_provider: str | None) -> tuple[str | None, str | None, str]:
+    """The independent vote on a claim from a second model: agree, disagree or None, with its provider and reason."""
     cited = {i: {k: facts[i].get(k) for k in ("kind", "subject", "value", "status", "detection")}
              for i in claim.cites if i in facts}
     user = ("FACTS:\n" + json.dumps(cited, sort_keys=True) + "\n\nCLAIM:\n" +

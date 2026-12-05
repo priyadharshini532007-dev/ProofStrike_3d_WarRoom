@@ -44,6 +44,7 @@ def _parse_ts(s) -> datetime:
 
 
 class Gate:
+    """The claim gate: recomputes what each claim says from the facts and rules, then decides its verdict."""
     def __init__(self, facts: dict, rules, ids: RunIds, *, image_hash: str | None = None,
                  now: datetime | None = None, require_vote: bool = True,
                  on_flip: Callable[[dict], None] | None = None):
@@ -83,6 +84,7 @@ class Gate:
         return None
 
     def precheck(self, claim: Claim) -> Check | None:
+        """Checks that settle a claim before recomputing it: bad arguments, missing or uncited facts, unconfirmed facts."""
         try:
             a = parse_args(claim.template, claim.args)
         except Exception as exc:  # pydantic ValidationError
@@ -117,6 +119,7 @@ class Gate:
     # ------------------------------------------------------------ one claim
 
     def check(self, claim: Claim) -> Check:
+        """Recompute a claim from the facts and rules and say whether the code agrees."""
         pre = self.precheck(claim)
         if pre is not None:
             if pre.template_expr == claim.template:      # fill a readable expression
@@ -125,6 +128,8 @@ class Gate:
         return recompute(claim, self.facts, self.rules)
 
     def decide(self, check: Check, vote: str | None) -> tuple[str, str]:
+        """The verdict: struck when the code disagrees; accepted only when the code agrees and the independent vote
+        supports it (or no vote is required); disputed otherwise, with the reason."""
         if check.code_check == "disagree":
             return "struck", check.reason
         if check.grey:
@@ -141,6 +146,7 @@ class Gate:
 
     def judge(self, claim: Claim, vote: str | None = None, provider: str | None = None,
               cause: str = "review") -> Verdict:
+        """Judge one claim into a verdict with its reason, confidence and evidence."""
         chk = self.check(claim)
         result, reason = self.decide(chk, vote)
         if chk.notes:
@@ -226,4 +232,5 @@ def confidence_of(v: Verdict, facts: dict) -> float | None:
 
 
 def plan_hash(verdicts: dict[str, Verdict]) -> str:
+    """One hash over every claim's verdict, so a receipt pins the exact set of decisions."""
     return hash_record(sorted((cid, v.result, v.id) for cid, v in verdicts.items()))

@@ -34,28 +34,33 @@ CERTAINTY = re.compile(r"\b(will|definitely|certainly|guaranteed|always|surely|1
 
 
 class A(BaseModel):
+    """Base model for claim arguments: unknown fields are refused."""
     model_config = ConfigDict(extra="forbid")
 
 
 class CountArgs(A):
+    """count: how many buildings of a class are in a zone."""
     cls: str
     zone: Literal["top", "bottom", "left", "right", "core", "all"]
     n: int = Field(ge=0)
 
 
 class LevelArgs(A):
+    """level: a fact's level compared with a value."""
     fact: str
     op: Literal["=", ">=", "<=", ">", "<"]
     value: int
 
 
 class EntryArgs(A):
+    """entry: how many buildings lie near an entry tile."""
     entry: tuple[int, int]
     n: int = Field(ge=0)
     cls: str | None = None
 
 
 class PathArgs(A):
+    """path: whether the troops' path crosses a defence's range."""
     defense: str
     crosses: bool
     phase: int | None = None
@@ -63,16 +68,19 @@ class PathArgs(A):
 
 
 class RuleArgs(A):
+    """rule: a value the Rules Pack holds."""
     rule_id: str
     value: Any
 
 
 class RiskArgs(A):
+    """hidden_risk: a risk the code cannot check (always shown as unverified)."""
     what: str
     likelihood: Literal["possible", "likely", "unlikely"]
 
 
 class OpinionArgs(A):
+    """opinion: free text the code cannot check (always shown as unverified)."""
     model_config = ConfigDict(extra="allow")
 
 
@@ -82,6 +90,7 @@ ARGS = {"count": CountArgs, "level": LevelArgs, "entry_exposure": EntryArgs, "pa
 
 @dataclass
 class Check:
+    """What recomputing a claim found: the expression, the recomputed value and whether the code agrees."""
     template_expr: str
     recomputed: str | None
     code_check: str                      # agree | disagree | not_checkable
@@ -92,12 +101,14 @@ class Check:
 
 
 def parse_args(template: str, args: dict):
+    """Validate a claim's arguments against its template."""
     return ARGS[template].model_validate(args)
 
 
 # ---------------------------------------------------------------- geometry helpers
 
 def zone_of(tile, size) -> str:
+    """The zone of the grid a building's centre lies in: core, top, bottom, left or right."""
     cx, cy = tile[0] + size / 2, tile[1] + size / 2
     dx, dy = cx - 22, cy - 22
     if max(abs(dx), abs(dy)) < 8:
@@ -109,6 +120,7 @@ def zone_of(tile, size) -> str:
 
 
 def buildings(facts: dict) -> list[dict]:
+    """Base-map facts that have a tile."""
     return [f for f in facts.values() if f["id"].startswith("B-") and (f.get("detection") or {}).get("tile")]
 
 
@@ -123,12 +135,14 @@ def defence_ring(f: dict, rules):
 
 
 def pending(f: dict) -> bool:
+    """Whether a fact still waits for the player's confirmation."""
     return f["status"] == "confirm"
 
 
 # ---------------------------------------------------------------- recompute per template
 
 def recompute(claim, facts: dict, rules) -> Check:
+    """Recompute what a claim states from the facts and rules."""
     t = claim.template
     try:
         a = parse_args(t, claim.args)

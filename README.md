@@ -4,6 +4,18 @@
 
 > **This material is unofficial and is not endorsed by Supercell.**
 
+[![CI](https://github.com/priyadharshini532007-dev/ProofStrike_3d_WarRoom/actions/workflows/ci.yml/badge.svg)](https://github.com/priyadharshini532007-dev/ProofStrike_3d_WarRoom/actions/workflows/ci.yml)
+
+**At a glance** (every number is from a command in this repository; CI runs them all on every push)
+
+| Area | What is enforced |
+|---|---|
+| Tests | 221 backend tests (pytest, coverage gate 98 %, last full run 98.57 %), 148 frontend tests (Vitest, gate 98 %), 13 browser tests (Playwright, Chromium, against the production build) |
+| Code quality | ruff with bug, security (Bandit rules), complexity (at most 15 per function) and docstring rules; ESLint with React and jsx-a11y rules; TypeScript `strict` |
+| Security | strict Content-Security-Policy (no eval, no inline script), Origin check on writes, SameSite=Strict HttpOnly sessions that can be revoked, scrypt passphrases, owner-only reads, rate limits, Host allow-list, magic-byte upload checks; `pip-audit` and `npm audit` clean; no secret in the git history |
+| Accessibility | axe-core WCAG 2.2 A/AA scan with colour contrast on every page in a real browser, keyboard-only sign-in, visible focus, a title and `main` landmark per page, reflow at 320 px, forced-colours and more-contrast modes, reduced motion, 2D fallback for the 3D views |
+| Honesty | unknown rules stay "unknown", trap zones are always "inferred", no win is promised, no game login is ever asked for |
+
 ## 1. What it is
 A read-only, local assistant that analyses an enemy base screenshot, plans an attack, challenges and verifies that plan,
 and plans your own village upgrades. It never touches the game and never promises a victory.
@@ -15,6 +27,23 @@ chatbot answers all of that confidently with nothing to check it against.
 ## 3. The solution
 Seven specialists run in a fixed order. Statements are typed claims citing numbered facts; plain code recomputes them;
 unsupported ones are rejected; every step is written to a hash-chained ledger first.
+
+### How each part of the problem is met
+| Need | How Proofstrike meets it | Code | Checked by |
+|---|---|---|---|
+| Read an enemy base from a screenshot or video | redaction, YOLO detector, automatic 44 x 44 grid fit (two taps as fallback), multi-frame tracks | `vision/`, `agents/scout.py` | `test_scout.py`, `test_grid.py`, `test_redact.py`, `test_video.py`, `test_track.py`, `eval/results/grid_fit.json` |
+| Guess hidden traps without pretending | geometric inference, every zone labelled `inferred` with its evidence | `agents/trapper.py` | `test_seven_agents.py`, `strategy.test.tsx` |
+| Choose an attack | eight candidates simulated in the game model, ranked by a calibrated estimator, army and spell limits checked | `agents/strategy.py`, `sim/` | `test_engine.py`, `eval/results/estimator_calibration.json` |
+| Time the attack | phased timeline with dependencies, checked and replannable | `agents/timing.py` | `test_seven_agents.py`, `strategy.test.tsx` |
+| Challenge the plan | objections backed by rule recomputation or path tracing; one bounded revision | `agents/critic.py`, `sim/pathcheck.py` | `test_critic.py`, `test_pathing.py` |
+| Only verified statements reach the player | typed claims recomputed by code, independent second-model vote, four verdict states | `core/gate.py`, `core/templates.py`, `agents/reviewer.py`, `agents/verifier.py` | `test_gate.py`, `test_templates.py`, `test_reviewer.py`, `test_verifier.py`, `eval/planted_test.py` (20 of 20 false claims caught) |
+| Prove what was decided | append-only SHA-256 ledger, receipts that re-verify, chain check in the browser | `core/ledger.py`, `core/receipt.py`, `frontend/src/ledger/` | `test_ledger.py`, `test_ledger_threads.py`, `verifyChain.test.ts` |
+| Plan village upgrades around war days | CP-SAT schedule with prerequisites, deadlines, storage caps, hero war windows; GUARDIAN re-check | `agents/economy.py`, `agents/build_solver.py` | `test_village_callouts.py`, `village.callouts.test.tsx` |
+| Stay safe and within the game's terms | read-only, no automation or memory reading, no Supercell login, disclaimer everywhere | `tools/forbidden_scan.py`, `SECURITY.md` | `forbidden_scan` in CI |
+| Usable by everyone | keyboard, screen-reader announcements, 2D mode, contrast, reflow | `frontend/src/ui/a11y.tsx`, `ACCESSIBILITY.md` | `a11y.components.test.tsx`, `axe.test.tsx`, `frontend/e2e/a11y.spec.ts` |
+
+The full register is `governance/requirements.json` (163 requirements: 95 verified, 42 implemented, 4 in progress,
+4 blocked on external data or keys, 18 not started), checked by `tools/req_audit.py`.
 
 ## 4. The seven agents
 | # | Agent | Key | Module | Output event | Method |
@@ -166,12 +195,16 @@ Interactive reference: http://localhost:8000/docs while the backend runs.
 ## 18. Security
 [SECURITY.md](SECURITY.md) and [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md). Passphrase sign-in per profile (scrypt,
 throttled), sessions that end everywhere on sign-out, owner-only reads with redacted ledger lines for other profiles,
-upload and Host checks, rate limits, security headers, `pip-audit` and `npm audit` in CI. Meant for localhost; not
-reviewed by a third party.
+upload and Host checks, an Origin check on every state-changing request, rate limits, security headers (CSP,
+COOP/CORP, HSTS over HTTPS), and a strict Content-Security-Policy on the built page: event validation is compiled at
+build time, so the page runs without eval. `pip-audit`, `npm audit` and the Bandit rules (ruff `S`) run in CI. Meant
+for localhost; not reviewed by a third party.
 
 ## 19. Accessibility
-[ACCESSIBILITY.md](ACCESSIBILITY.md): 2D mode, keyboard support, live announcements, reduced motion, axe-core scan.
-WCAG 2.2 AA conformance is not claimed: no screen-reader audit has been done.
+[ACCESSIBILITY.md](ACCESSIBILITY.md): 2D mode, keyboard support, live announcements, reduced motion, forced-colours
+and more-contrast modes, a title and `main` landmark per page, reflow at 320 px. Checked automatically in a real browser
+(axe-core WCAG 2.2 A/AA rules with colour contrast on every page, keyboard-only sign-in, focus visibility). Full WCAG
+2.2 AA conformance is not claimed: no screen-reader session has been recorded yet.
 
 ## 20. Evaluation results
 Detector on 13 test images: precision 0.97, recall 0.934, mAP50 0.974, mAP50-95 0.797 (960 px weights; the test images
@@ -194,8 +227,7 @@ Final scorecard: [docs/FINAL_ENGINEERING_REPORT.md](docs/FINAL_ENGINEERING_REPOR
 
 ## 22. Roadmap
 Label Archer Towers and Walls and more Town Hall levels; grid positions in the labels to measure tile accuracy;
-sourced upgrade data; calibrate trap and strategy estimates on real battle outcomes; browser end-to-end tests
-and a screen-reader audit.
+sourced upgrade data; calibrate trap and strategy estimates on real battle outcomes; a screen-reader audit.
 
 ## 23. Screenshots and demo
 Renders of the original 3D room are in [art/renders](art/renders/final_overview_01.png). For a demo without a backend

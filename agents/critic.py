@@ -16,6 +16,7 @@ from sim import pathcheck as P
 
 
 def objections_for(claim: Claim, gate: Gate, facts: dict, rules) -> list[dict]:
+    """HEADHUNTER's objections to one claim, each backed by a rule check or a traced path; opinions get none."""
     out = []
     if claim.template in ("opinion", "hidden_risk"):
         return out                                   # nothing checkable to object to with evidence
@@ -86,10 +87,12 @@ def critique_strategy(pick: dict, zones: list[dict], facts: list[dict], timeline
 
 
 def high_risks(risks: list[dict]) -> int:
+    """How many risks are rated high."""
     return sum(1 for r in risks if r["severity"] == "high")
 
 
 def run_critic(bus, run_id: str, claims: list[Claim], gate: Gate, facts: dict, rules) -> list[dict]:
+    """Challenge every claim and record each objection in the ledger before it is shown."""
     bus.emit(run_id, "agent.started", "critic", {"agent": "critic"})
     found = []
     for i, c in enumerate(claims):

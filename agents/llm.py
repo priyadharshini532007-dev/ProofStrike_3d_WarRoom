@@ -55,15 +55,18 @@ DEFAULTS = {
 
 
 class LLMUnavailable(RuntimeError):
+    """No language model could answer (no key, provider down or every route failed)."""
     pass
 
 
 class NotIndependent(RuntimeError):
+    """The verifier would run on the same provider as the Tactician, so its vote would not be independent."""
     pass
 
 
 @dataclass
 class LLMAnswer:
+    """A model's answer with the provider and model that produced it."""
     text: str
     provider: str
     model: str
@@ -74,12 +77,14 @@ class LLMAnswer:
 
 @dataclass
 class Route:
+    """Which provider, model and key a role uses."""
     provider: str
     model: str
     api_key: str
 
 
 def route_for(role: str) -> Route:
+    """The route for a role, from environment variables with built-in defaults."""
     prefix, provider, model = DEFAULTS[role]
     return Route(provider=os.environ.get(f"{prefix}_PROVIDER") or provider,
                  model=os.environ.get(f"{prefix}_MODEL") or model,
@@ -87,10 +92,13 @@ def route_for(role: str) -> Route:
 
 
 def ollama_route() -> Route:
+    """The local Ollama route (no key; model from OLLAMA_MODEL)."""
     return Route("ollama", os.environ.get("OLLAMA_MODEL", "qwen2.5:3b"), "")
 
 
 class LLM:
+    """The one client for every language-model call: routing per role, fallback to a local model, retries with
+    backoff, reply validation, a response cache and usage counts."""
     def __init__(self, transport: httpx.BaseTransport | None = None, cache_dir: Path = CACHE_DIR,
                  allow_fallback: bool = True, timeout: float | None = None, max_retries: int | None = None,
                  sleep=time.sleep):
@@ -108,6 +116,7 @@ class LLM:
     # ------------------------------------------------------------ public
 
     def stats(self) -> dict:
+        """Call and token counts so far, per provider."""
         with self._lock:
             return dict(self._stats)
 
@@ -118,6 +127,7 @@ class LLM:
 
     def complete(self, role: str, system: str, user: str, *, json_mode: bool = True,
                  images: list[bytes] | None = None, independent_of: str | None = None) -> LLMAnswer:
+        """One completion for a role: the role's own route first, then the local fallback; raises LLMUnavailable."""
         primary = route_for(role)
         routes = [primary]
         if self.allow_fallback and primary.provider != "ollama":

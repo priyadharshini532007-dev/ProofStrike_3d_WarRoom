@@ -21,10 +21,12 @@ MIN_CONF = 0.05
 
 
 class DetectorUnavailable(RuntimeError):
+    """The detector weights are missing or cannot be loaded."""
     pass
 
 
 class Detector:
+    """The YOLO building detector (models/detector.pt)."""
     def __init__(self, weights: Path | None = None):
         weights = Path(weights or WEIGHTS)
         if not weights.exists():
@@ -35,6 +37,7 @@ class Detector:
         self.names = self.model.names
 
     def detect(self, image_bytes: bytes) -> list[dict]:
+        """Detected buildings in an image: class, confidence and box in pixels."""
         import cv2
         import numpy as np
         img = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)

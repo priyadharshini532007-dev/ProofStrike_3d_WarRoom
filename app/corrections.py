@@ -26,6 +26,7 @@ KINDS = ("confirm", "change_class", "move", "add_missing")
 
 
 class CorrectionError(ValueError):
+    """A correction the run cannot accept (unknown kind, fact or value); reported to the caller, never applied."""
     pass
 
 
@@ -38,6 +39,7 @@ def _run_image(ledger, run_id):
 
 
 def correct(bus, rules, run_id: str, fact_id: str, body: dict, corr_dir: Path | None = None) -> dict:
+    """Record a player's correction of one detected building in the ledger and re-judge the claims that depend on it."""
     corr_dir = corr_dir or CORR_DIR
     ledger = bus.ledger
     kind = body.get("kind")
@@ -91,6 +93,8 @@ def correct(bus, rules, run_id: str, fact_id: str, body: dict, corr_dir: Path | 
 
 
 def rejudge(bus, rules, run_id, image, changed: set) -> tuple[list, list]:
+    """Re-run the claim gate after facts changed; returns every re-judged claim's verdict and the verdicts that flipped
+    (each flip is also written to the ledger)."""
     ledger = bus.ledger
     ids = RunIds(ledger)
     fact_ids = set(image["fact_ids"]) | changed

@@ -26,6 +26,7 @@ BUNDLE = ROOT / "sim" / "engine.mjs"
 
 
 class EngineError(RuntimeError):
+    """The game engine failed or is not available."""
     pass
 
 
@@ -34,6 +35,7 @@ _proc: subprocess.Popen | None = None
 
 
 def available() -> bool:
+    """Whether the engine bundle and Node.js are present."""
     return BUNDLE.exists() and shutil.which("node") is not None
 
 
@@ -79,6 +81,7 @@ def _oneshot(op: str, timeout: float, args: dict) -> dict:
 
 
 def call(op: str, timeout: float = 120.0, **args) -> dict:
+    """Call one engine operation with JSON arguments in the long-lived Node process (or a one-shot process)."""
     if os.environ.get("PROOFSTRIKE_ENGINE_ONESHOT") == "1":
         return _oneshot(op, timeout, args)
     global _proc

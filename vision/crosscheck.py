@@ -21,6 +21,7 @@ SYSTEM = (Path(__file__).resolve().parent.parent / "agents" / "prompts" / "visio
 
 @dataclass
 class CrossCheck:
+    """The optional vision-model cross-check: whether it ran, which model, and its answer per detection."""
     ran: bool
     model: str | None = None
     results: dict[int, dict] = field(default_factory=dict)
@@ -28,6 +29,7 @@ class CrossCheck:
 
 
 def crosscheck(image_bytes: bytes, dets: list[dict], classes: list[str], llm: LLM) -> CrossCheck:
+    """Ask a vision model what each box shows; disagreement can only downgrade a detection to confirm."""
     if not dets:
         return CrossCheck(ran=True, model=None)
     lines = [f"{i}: box {tuple(int(v) for v in d['box_px'])}" for i, d in enumerate(dets)]

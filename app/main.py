@@ -64,6 +64,8 @@ LIMITS = [
 
 
 def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_factory=None) -> FastAPI:
+    """Build the API: ledger, event bus, Rules Pack, security middleware and every router. Arguments replace the
+    store, language model and detector in tests; the defaults are the real ones."""
     ledger = Ledger(store_dir or ROOT / "store")
     bus = EventBus(ledger)
     rules = load_rules.load(latest_game_update=os.environ.get("GAME_UPDATE_LATEST") or None)

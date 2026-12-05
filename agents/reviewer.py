@@ -26,11 +26,13 @@ WORDS = {"accepted": ("accepted", "verified", "confirmed"), "struck": ("struck",
 
 
 def template_wording(v: Verdict) -> str:
+    """The fixed wording for a verdict, used when no model wording is available or allowed."""
     head = {"accepted": "Checked and accepted", "struck": "Struck", "disputed": "Held as disputed"}[v.result]
     return f"{head}: {v.reason}"
 
 
 def safe_wording(v: Verdict, proposed: str | None) -> str:
+    """Accept a model's wording only if it does not contradict the verdict; otherwise use the fixed wording."""
     if not proposed:
         return template_wording(v)
     low = proposed.lower()
@@ -41,6 +43,7 @@ def safe_wording(v: Verdict, proposed: str | None) -> str:
 
 
 def word(v: Verdict, llm: LLM | None) -> str:
+    """The wording shown for a verdict: the model's if it is safe, else the fixed template."""
     if llm is None:
         return template_wording(v)
     try:
@@ -61,6 +64,7 @@ def _verdict_payload(v: Verdict, facts: dict) -> dict:
 
 def run_reviewer(bus, run_id: str, claims: list[Claim], facts: dict, gate: Gate, llm: LLM | None,
                  tactician_provider: str | None, use_verifier: bool = True, wording_llm: bool = True):
+    """GUARDIAN: judge every claim through the gate (with the independent vote when available) and record each verdict."""
     bus.emit(run_id, "agent.started", "reviewer", {"agent": "reviewer"})
     gate.on_flip = lambda flip: bus.record(run_id, "claim_flip", flip, flip["claim"])
     verdicts: dict[str, Verdict] = {}

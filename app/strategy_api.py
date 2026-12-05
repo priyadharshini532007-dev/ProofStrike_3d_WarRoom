@@ -31,17 +31,20 @@ NAMES = {"scout": "ARCHER", "trapper": "MINER", "tactician": "GRAND WARDEN", "ti
 
 
 class ReplanReq(BaseModel):
+    """Move the attack timeline: every step from `after_s` on moves by `delay_s` seconds."""
     after_s: float = Field(..., ge=0, le=600)
     delay_s: float = Field(..., ge=-60, le=60)
 
 
 class OutcomeReq(BaseModel):
+    """The real result of an attack the player made themself, which the estimator learns from."""
     stars: int = Field(..., ge=0, le=3)
     pct: float = Field(..., ge=0, le=100)
     note: str = Field("", max_length=300)
 
 
 def calibration(est: ST.Estimator) -> dict:
+    """How far the estimator's predictions were from reported results: count, within 10 points, mean error."""
     rows = est.db.execute("SELECT abs_error FROM outcomes").fetchall()
     n = len(rows)
     within = sum(1 for (e,) in rows if e <= 10)
@@ -51,11 +54,13 @@ def calibration(est: ST.Estimator) -> dict:
 
 
 def strategy_lines(ledger, run_id: str) -> list[dict]:
+    """The strategy lines a run wrote to the ledger (trap zones, candidates, timeline, decision), in order."""
     return [json.loads(r[0]) for r in ledger.db.execute(
         "SELECT body FROM ledger WHERE run_id=? AND kind='strategy' ORDER BY seq", (run_id,))]
 
 
 def check_run(ledger, run_id: str, prof: dict) -> None:
+    """404 for an unknown run, 403 for another profile's run."""
     if ledger.run(run_id) is None:
         raise HTTPException(404, "unknown run")
     require_owner(ledger, run_id, prof)
@@ -135,6 +140,7 @@ def callout_script(ledger, run_id: str) -> dict:
 
 
 def make_router(ledger, bus, require_profile) -> APIRouter:
+    """The strategy routes: explain, callouts, timeline replanning and outcome reports, owner checked on each."""
     router = APIRouter()
     est = ST.Estimator(ledger.db)
 

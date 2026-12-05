@@ -24,10 +24,12 @@ PROMPT = (Path(__file__).resolve().parent / "prompts" / "tactician.txt").read_te
 
 
 class TacticianFailed(RuntimeError):
+    """The Tactician gave no valid claims after its retry."""
     pass
 
 
 def facts_brief(facts: dict, limit: int = 160) -> str:
+    """The facts as compact lines for the model prompt, capped at `limit` lines."""
     lines = []
     for fid in sorted(facts):
         f = facts[fid]
@@ -45,6 +47,7 @@ def facts_brief(facts: dict, limit: int = 160) -> str:
 
 
 def parse_claims(text: str, ids: RunIds, revision_of: dict | None = None) -> list[Claim]:
+    """Parse the model's JSON answer into typed claims with fresh ids; raises ValueError on anything malformed."""
     data = parse_json(text)
     if not isinstance(data, dict) or not isinstance(data.get("claims"), list) or not data["claims"]:
         raise ValueError('answer must be {"claims": [ ... ]} with at least one claim')
@@ -71,6 +74,7 @@ def parse_claims(text: str, ids: RunIds, revision_of: dict | None = None) -> lis
 
 def propose(facts: dict, llm: LLM, ids: RunIds, objections: list[dict] | None = None,
             previous: list[Claim] | None = None) -> tuple[list[Claim], dict]:
+    """Ask the model for typed claims; with objections, ask it to revise the challenged claims."""
     user = "FACTS:\n" + facts_brief(facts)
     if objections:
         prev = {c.id: c for c in previous or []}

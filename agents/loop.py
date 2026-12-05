@@ -48,6 +48,8 @@ from sim import engine as ENGINE
 def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, run_id: str | None = None,
                  use_verifier: bool = True, use_critic: bool = True, crosscheck=None,
                  require_vote: bool = True) -> RunOutcome:
+    """Run the ten-stage pipeline for one upload, writing every step to the ledger before it is broadcast. Any error
+    ends the run with run.error and run.finished; nothing already in the ledger is changed."""
     ledger = bus.ledger
     run_id = run_id or bus.new_run_id()
     t0 = time.monotonic()

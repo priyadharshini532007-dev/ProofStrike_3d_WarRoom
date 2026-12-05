@@ -52,7 +52,9 @@ HEADERS = {
 
 
 class SecurityHeaders(BaseHTTPMiddleware):
+    """Adds the security headers to every response."""
     async def dispatch(self, request: Request, call_next):
+        """Run the request, then add the headers (and HSTS over HTTPS)."""
         response = await call_next(request)
         for k, v in HEADERS.items():
             response.headers.setdefault(k, v)
@@ -83,6 +85,7 @@ class OriginCheck(BaseHTTPMiddleware):
     clients, the test client) go on to the normal session checks; browsers always send Origin on cross-site writes."""
 
     async def dispatch(self, request: Request, call_next):
+        """Refuse a cross-site state-changing request; pass everything else on."""
         origin = request.headers.get("origin")
         if request.method in UNSAFE_METHODS and origin is not None and not origin_allowed(origin):
             return JSONResponse({"detail": "cross-site request refused"}, status_code=403)
@@ -90,6 +93,7 @@ class OriginCheck(BaseHTTPMiddleware):
 
 
 class RateLimit(BaseHTTPMiddleware):
+    """A sliding one-minute window of write requests per client IP address; over the limit -> 429."""
     def __init__(self, app, writes_per_min: int | None = None, runs_per_min: int | None = None):
         super().__init__(app)
         self.limits = {
@@ -112,6 +116,7 @@ class RateLimit(BaseHTTPMiddleware):
         return None
 
     async def dispatch(self, request: Request, call_next):
+        """Count the request against its client's window and refuse it once the window is full."""
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             client, now = self._client(request), time.monotonic()
             buckets = ["write"] + (["run"] if request.url.path == "/api/runs" and request.method == "POST" else [])
@@ -125,6 +130,7 @@ class RateLimit(BaseHTTPMiddleware):
 
 
 def read_bounded(upload, limit: int, what: str) -> bytes:
+    """Read an upload up to `limit` bytes; a larger file is refused (413) without being held in memory."""
     data = upload.file.read(limit + 1)
     if not data:
         raise HTTPException(422, f"{what} is empty")
@@ -134,4 +140,5 @@ def read_bounded(upload, limit: int, what: str) -> bytes:
 
 
 def is_image(data: bytes) -> bool:
+    """Whether the bytes start with a PNG or JPEG signature (the file name and content type are not trusted)."""
     return data.startswith(PNG_MAGIC) or data.startswith(JPEG_MAGIC)

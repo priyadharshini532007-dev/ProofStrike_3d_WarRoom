@@ -24,6 +24,7 @@ UNIDENTIFIED_CONF = 0.4
 
 
 def iou(a, b) -> float:
+    """Intersection over union of two boxes."""
     x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
     inter = max(0.0, x1 - x0) * max(0.0, y1 - y0)
     ua = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
@@ -50,6 +51,7 @@ def camera_shift(prev: list[dict], cur: list[dict]) -> tuple[float, float]:
 
 
 def track(frames: list[dict], analysed_index: int | None = None) -> dict:
+    """Follow buildings across video frames, compensating for camera pan; each track says how often it was seen."""
     tracks: list[dict] = []
     prev_dets: list[dict] = []
     cx = cy = 0.0                       # cumulative camera pan: tracks live in pan-compensated (world) coordinates,
