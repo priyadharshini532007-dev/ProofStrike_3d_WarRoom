@@ -68,6 +68,20 @@ class Gate:
             return f"{fid} comes from a different screenshot"
         return None
 
+    def _contradicted(self, fid: str) -> str | None:
+        """Two base facts of different classes on the same tiles cannot both be right."""
+        d = self.facts[fid].get("detection")
+        if not d or not d.get("tile"):
+            return None
+        for other in buildings(self.facts):
+            o = other["detection"]
+            if other["id"] == fid or o["cls"] == d["cls"]:
+                continue
+            a, b, n, m = d["tile"], o["tile"], d.get("size") or 1, o.get("size") or 1
+            if a[0] < b[0] + m and b[0] < a[0] + n and a[1] < b[1] + m and b[1] < a[1] + n:
+                return f"{fid} ({d['cls']}) overlaps {other['id']} ({o['cls']})"
+        return None
+
     def precheck(self, claim: Claim) -> Check | None:
         try:
             a = parse_args(claim.template, claim.args)
@@ -95,6 +109,9 @@ class Gate:
         if contested:
             return Check(claim.template, None, "contested", sorted(used),
                          f"{', '.join(contested)} contested: sources disagree, safe side used")
+        clash = [r for r in (self._contradicted(i) for i in sorted(used)) if r]
+        if clash:
+            return Check(claim.template, None, "contested", sorted(used), "contradictory facts: " + "; ".join(clash))
         return None
 
     # ------------------------------------------------------------ one claim
@@ -188,6 +205,24 @@ class Gate:
                 self._track(cid, "disputed", "whole-plan check")
                 new.append(v)
         return new
+
+
+def status_of(v: Verdict) -> str:
+    """The verdict in the four public states: VERIFIED, REJECTED, NEEDS_REVIEW, INSUFFICIENT_EVIDENCE."""
+    if v.result == "accepted":
+        return "VERIFIED"
+    if v.result == "struck":
+        return "INSUFFICIENT_EVIDENCE" if "does not exist" in v.reason else "REJECTED"
+    if v.code_check != "not_checkable" and not v.checked_facts:
+        return "INSUFFICIENT_EVIDENCE"
+    return "NEEDS_REVIEW"
+
+
+def confidence_of(v: Verdict, facts: dict) -> float | None:
+    """The weakest detector confidence among the base facts a verdict rests on; None when it rests on none."""
+    confs = [facts[i]["detection"]["conf"] for i in v.checked_facts
+             if i in facts and (facts[i].get("detection") or {}).get("conf") is not None]
+    return round(min(confs), 3) if confs else None
 
 
 def plan_hash(verdicts: dict[str, Verdict]) -> str:

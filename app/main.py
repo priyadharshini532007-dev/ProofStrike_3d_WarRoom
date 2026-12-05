@@ -38,6 +38,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel
 
 from agents.llm import LLM
@@ -46,8 +47,9 @@ from app import corrections as CORR
 from app.agent_stats import make_router as make_agents_router
 from app.events import RUN_ID_RE, EventBus, EventError, make_router
 from app.kb_api import make_router as make_kb_router
+from app.ownership import claim_run, require_owner
 from app.profiles import make_router as make_profiles_router
-from app.security import MAX_SCREENSHOT, MAX_VIDEO, RateLimit, SecurityHeaders, is_image, read_bounded
+from app.security import MAX_SCREENSHOT, MAX_VIDEO, RateLimit, SecurityHeaders, allowed_hosts, is_image, read_bounded
 from app.strategy_api import make_router as make_strategy_router
 from app.village_api import make_router as make_village_router
 from core.ledger import PROOF_WORDING, Ledger
@@ -101,6 +103,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                        allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type"], allow_credentials=True)
     app.add_middleware(RateLimit)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts())
     app.add_middleware(SecurityHeaders)
     app.state.bus, app.state.rules, app.state.ledger = bus, rules, ledger
     app.include_router(make_router(bus), prefix="/api")
@@ -117,7 +120,9 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
             det = detector_factory().name
         except DetectorUnavailable as exc:
             det = f"unavailable: {exc}"
+        stats = getattr(llm, "stats", None)
         return {"ok": True, "rules": rules.version, "detector": det, "ledger_lines": ledger.seq,
+                "llm_usage": stats() if stats else None,
                 "tactician_provider": os.environ.get("TACTICIAN_PROVIDER") or "groq (default)",
                 "verifier_provider": os.environ.get("VERIFIER_PROVIDER") or "gemini (default)",
                 "keys_present": {k: bool(os.environ.get(k)) for k in
@@ -223,6 +228,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
             source["frames_tracked"] = len(frames)
         inputs = RunInputs(clean, det.detect(clean), det.name, th_level, facts, tap_pts, source=source, tracks=tracks)
         run_id = bus.new_run_id()
+        claim_run(ledger, run_id, prof["id"])
         threading.Thread(target=run_pipeline, args=(bus, rules, inputs, llm), kwargs={"run_id": run_id},
                          daemon=True).start()
         return {"run_id": run_id, "stream": f"/api/stream?run_id={run_id}", "source": source}
@@ -251,6 +257,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
 
     @app.post("/api/facts/{fact_id}/correct")
     def correct(fact_id: str, req: Correction, prof: dict = Depends(require_profile)):
+        require_owner(ledger, req.run_id, prof)
         try:
             return CORR.correct(bus, rules, req.run_id, fact_id, req.model_dump(exclude_none=True))
         except (CORR.CorrectionError, EventError, ValueError) as exc:
@@ -282,7 +289,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
         return {"lines": ledger.read_lines(), "proof_wording": PROOF_WORDING}
 
     @app.post("/api/runs/{run_id}/baseline")
-    def baseline(run_id: str):
+    def baseline(run_id: str, prof: dict = Depends(require_profile)):   # it spends a model call: signed in only
         if not RUN_ID_RE.match(run_id) or ledger.run(run_id) is None:
             raise HTTPException(404, "unknown run")
         row = ledger.db.execute("SELECT body FROM ledger WHERE run_id=? AND kind='run' AND ref='baseline' "
@@ -304,6 +311,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
     def approval(run_id: str, req: ApprovalReq, prof: dict = Depends(require_profile)):
         if not RUN_ID_RE.match(run_id) or ledger.run(run_id) is None:
             raise HTTPException(404, "unknown run")
+        require_owner(ledger, run_id, prof)
         if req.decision not in ("approved", "rejected"):
             raise HTTPException(422, "decision must be 'approved' or 'rejected'")
         if req.note is not None and len(req.note) > 500:
@@ -336,7 +344,7 @@ def create_app(store_dir: Path | None = None, llm: LLM | None = None, detector_f
     @app.get("/village")
     def village():
         return {"status": "built", "ui": "/#/village", "api": "POST /api/village/plan",
-                "note": "Upgrade & Economy agent; SENTINEL verifies; sealed in the Proof Ledger. Timer OCR is not built: type the timers."}
+                "note": "Upgrade & Economy agent; GUARDIAN verifies; sealed in the Proof Ledger. Timer OCR is not built: type the timers."}
 
     @app.get("/live")
     def live():

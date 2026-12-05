@@ -1,6 +1,8 @@
 # Closing the Detector Gap (Archer Towers and Walls)
 
-Current limit: the detector is trained on 125 Town Hall 13 screenshots that do not label Archer Towers or Walls.
+Measured results and provenance: [../DATASET_AND_PERFORMANCE.md](../DATASET_AND_PERFORMANCE.md).
+
+Current limit: the detector is trained on 125 Town Hall 13 screenshots (88 train, 24 validation, 13 test) that do not label Archer Towers or Walls.
 
 ## Plan
 1. **Label** 40 to 60 more screenshots with the two missing classes (tools: Roboflow or Label Studio, export YOLO format).

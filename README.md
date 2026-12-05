@@ -1,59 +1,132 @@
-# Proofstrike — No call reaches you unproven
+# Proofstrike 3D War Room
+
+**An Evidence-Driven Multi-Agent AI System for Clash of Clans.** *Seven Specialists. One Verified Strategy.*
 
 > **This material is unofficial and is not endorsed by Supercell.**
 
-Proofstrike is a read-only attack-planning assistant for a fantasy village attack game, built as a multi-agent AI
-war room. Five agents run in a fixed order, and every statement they make is a typed claim that cites numbered facts.
-Plain code recomputes each conclusion from those facts, and claims that do not follow are struck before the player
-sees them.
+## 1. What it is
+A read-only, local assistant that analyses an enemy base screenshot, plans an attack, challenges and verifies that plan,
+and plans your own village upgrades. It never touches the game and never promises a victory.
 
-| Agent | Role | Implementation |
-|---|---|---|
-| **ARCHER** (scout) | Screenshot or video → building facts on a 44×44 tile grid, range circles, threat list | `vision/detect.py` (YOLO), `vision/grid.py`, `vision/track.py`, `vision/crosscheck.py`, `agents/scout.py` |
-| **GRAND WARDEN** (tactician) | Attack plan, only in 7 claim templates citing fact ids; attack candidates ranked by a learning estimator | `agents/tactician.py`, `agents/strategy.py`, `agents/prompts/tactician.txt` |
-| **GUARDIAN** (critic) | Objects only with evidence: rule recompute + A* hero path vs defence ranges; simulates the chosen attack | `agents/critic.py`, `sim/pathcheck.py` |
-| **SENTINEL** (reviewer) | Code gate + second model from another provider + whole-plan check | `core/gate.py`, `core/templates.py`, `agents/verifier.py`, `agents/reviewer.py` |
-| **MINER** (ledger) | Append-only SHA-256 hash chain + SQLite, receipts, live Verify | `core/ledger.py`, `core/receipt.py`, `core/canonical.py` |
+## 2. The problem
+War planning mixes reading a base, guessing hidden traps, choosing an army, timing it and keeping builders busy. A single
+chatbot answers all of that confidently with nothing to check it against.
 
-The 3D **Intelligence Command Centre** (Blender → GLB → React Three Fiber) shows each agent's station reacting live to
-backend events, which come from `app/events.py` over Server-Sent Events.
+## 3. The solution
+Seven specialists run in a fixed order. Statements are typed claims citing numbered facts; plain code recomputes them;
+unsupported ones are rejected; every step is written to a hash-chained ledger first.
 
-## Run it
+## 4. The seven agents
+| # | Agent | Key | Module | Output event | Method |
+|---|---|---|---|---|---|
+| 1 | ARCHER (Scout) | `scout` | `agents/scout.py` | `scout.detection_done` | detector + grid fit |
+| 2 | MINER (Trap Prediction) | `trapper` | `agents/trapper.py` | `trap.zones` | geometric heuristic; always `inferred` |
+| 3 | GRAND WARDEN (Strategy) | `tactician` | `agents/tactician.py`, `agents/strategy.py` | `tactician.claim`, `strategy.candidates` | typed claims (model); army, funnel, objectives, trade-off (code) |
+| 4 | CLOCKTOWER (Timing) | `timing` | `agents/timing.py` | `timing.plan` | ordered phases with dependencies; replanning |
+| 5 | HEADHUNTER (Critic) | `critic` | `agents/critic.py` | `critic.objection`, `strategy.critique` | rule recompute, path trace, five plan risks |
+| 6 | GUARDIAN (Rules) | `reviewer` | `agents/reviewer.py`, `core/gate.py` | `gate.verdict`, `strategy.decision` | deterministic gate, second-provider vote, plan check |
+| 7 | SCRIBE (Ledger) | `ledger` | `core/ledger.py`, `core/receipt.py` | `receipt.ready`, `ledger.verify` | append-only SHA-256 chain, receipts |
 
+The event keys predate the seven display names and are kept so that old ledgers and recorded runs stay readable.
+Contracts: `contracts/events.schema.json`, validated on both sides. A failed model step is reported as
+`failed_safely`; the run continues with what it has.
+
+```mermaid
+flowchart LR
+  A[ARCHER] --> M[MINER] --> W[GRAND WARDEN] --> C[CLOCKTOWER] --> H[HEADHUNTER] --> G[GUARDIAN] --> S[SCRIBE]
+  H -. "one bounded revision" .-> W
+```
+
+## 5. Attack Mode
+Upload a PNG, JPG or video and pick the enemy Town Hall level. Output: detections with confidence, a base map, inferred
+trap zones, army and funnel, objectives and trade-off, a deployment timeline you can replan, objections and plan risks,
+verdicts, cited evidence and a receipt. If the grid cannot be found, tap its top and right corners.
+
+## 6. Build Mode
+`#/village`: builders, Laboratory, heroes, war days, prerequisites, "needed by" hours, resources and storage caps.
+`agents/economy.py`: typed or official-API timers, builders, Laboratory, war windows, prerequisites, deadlines, storage
+caps. Up to 6 upgrades every prerequisite-respecting order is tried; longer queues use priority order with gap filling.
+GUARDIAN re-checks the hard rules. This is **not** OR-Tools CP-SAT: the package is not installed here and was not added
+without approval.
+
+## 7. Technical architecture
+```mermaid
+flowchart LR
+  UI["React + React Three Fiber<br/>3D war room, 2D fallback"] -- "REST /api" --> API["FastAPI (app/)"]
+  API -- "SSE /api/stream" --> UI
+  API --> LOOP["Fixed-order pipeline (agents/loop.py)"]
+  LOOP --> VIS["Redaction, YOLO detector, grid (vision/)"]
+  LOOP --> RULES["Sourced Rules Pack (rules/, kb/)"]
+  LOOP --> SIM["Game engine in Node (sim/)"]
+  LOOP --> LLM["Model router (agents/llm.py)<br/>Groq / Gemini / Ollama"]
+  LOOP --> LEDGER[("Proof Ledger<br/>JSONL hash chain + SQLite")]
+```
+
+## 8. AI and vision pipeline
+Names and chat are blurred, a YOLO11n detector finds buildings, a grid fit places them on 44x44 tiles. The model router
+uses Groq, Gemini or a local Ollama, with retries, backoff, reply validation, a cache and usage counts. Without keys the
+run still completes from the deterministic parts. The verifier must be a different provider from the proposer.
+
+## 9. Evidence verification
+`VERIFIED`, `REJECTED`, `NEEDS_REVIEW`, `INSUFFICIENT_EVIDENCE` (`core/gate.py: status_of`). Evidence that is missing
+strikes a claim; stale (account facts older than 7 days, or another screenshot) or contradictory (overlapping buildings
+of different classes) evidence downgrades it. `confidence` is the weakest detector confidence the verdict rests on.
+
+## 10. Proof Ledger
+Append-only JSONL, each line carrying the SHA-256 of the one before, mirrored in SQLite, re-verifiable in the browser.
+That the record was not changed after it was written. Not that the facts were true or the recorder honest.
+
+Earlier design notes: `docs/engineering/`.
+
+## 11. 3D war room
+Seven stations that react only to real backend events; a 2D mode (`?mode=2d`) with a map and fact table. The MINER and
+CLOCKTOWER stations are simpler procedural shapes.
+
+## 12. Stack
+Python 3.13, FastAPI, Pydantic, SQLite, OpenCV, Ultralytics; React 19, TypeScript, Vite, React Three Fiber; Node for the
+shared game engine; Blender for the original models.
+
+## 13. Installation
 ```powershell
 pip install -r requirements.txt
-copy .env.example .env        # fill in keys; never commit .env
+```
+```powershell
+npm --prefix frontend ci
+```
+
+## 14. Environment configuration
+```powershell
+copy .env.example .env
+```
+All keys are optional: `TACTICIAN_*`, `VERIFIER_*`, `VISION_*`, `COC_API_TOKEN`, `OLLAMA_*`, `LLM_TIMEOUT_S`,
+`LLM_MAX_RETRIES`, `PROOFSTRIKE_ALLOWED_HOSTS`. Never commit `.env`. The detector needs `models/detector.pt`
+(not committed).
+
+## 15. Running
+```powershell
 python -m uvicorn app.main:app --port 8000
 ```
-
-Then the web app (second terminal):
-
 ```powershell
-npm --prefix frontend run dev        # http://localhost:5173 (proxies /api to :8000)
+npm --prefix frontend run dev
 ```
+Open http://localhost:5173 and choose a local profile (a name; no password or game login).
 
-Upload a base screenshot and pick the Town Hall level. If ARCHER cannot find the grid, click the grid's top corner and
-right corner on the preview and run again. The five agents then work live: the 3D room lights each station from real
-backend events, and the "Live reasoning" feed says what each agent saw, claimed, objected to and decided. When the
-review is sealed, open a claim's evidence, press "Verify in this browser" (the browser recomputes the whole hash chain
-itself), compare with the ordinary AI, and approve or reject the plan. Your decision is written to the Proof Ledger.
-Choose a local profile first (a name on this machine; no password, e-mail or game login). Each run goes through
-10 stages (perception, state reconstruction, knowledge retrieval, agent analysis, strategy generation, debate,
-verification, simulation, outcome evaluation, improvement), shown in the run page's decision-pipeline panel with
-the agents' messages and tool calls; "Why this recommendation?" explains the pick, and you can report the real result
-so the estimator learns. Other pages:
+## 16. API
+Interactive reference: http://localhost:8000/docs while the backend runs.
 
-- `#/worlds`: your world and an opponent world on the server, side by side. Every building you place is explained
-  first (verdict, each agent's opinion, cost, before/after cover, alternatives) and the rationale is ledgered before
-  the action runs; attacks are planned, debated, checked and simulated. Numbers are the Proofstrike game model
-  (original rules and stats), not the real game's.
-- `#/kb`: the knowledge base built from the manual (`python tools/build_kb.py <manual.docx>`): each topic is backed
-  by a sourced Rules Pack entry or marked unknown.
-- Click an agent station in the 3D room for its profile, including a Workspace tab (its recorded tool calls with
-  latency, messages and stages).
+| Route | Purpose |
+|---|---|
+| `POST /api/session` | choose or create a local profile |
+| `POST /api/runs` | analyse a screenshot or video (`th_level`, optional `account`, `taps`) |
+| `GET /api/stream`, `GET /api/runs`, `GET /api/runs/{id}`, `GET /api/runs/{id}/events` | live events and records |
+| `GET /api/runs/{id}/explain`, `/callouts` | reasoning and verified callouts |
+| `POST /api/runs/{id}/replan`, `/approval`, `/outcome`, `/baseline` | replan, decide, report, compare |
+| `POST /api/facts/{id}/correct` | correct a detection |
+| `POST /api/village/plan` | Build Mode |
+| `GET/POST /api/worlds...` | simulation worlds |
+| `POST /api/ledger/verify`, `GET /api/ledger/lines` | verify the chain |
 
-`?mode=2d` gives the 2D view; "Play a recorded run" replays a recorded run, clearly labelled REPLAY.
-
+## 17. Tests and tools
 - Tests: `python -m pytest tests_py -q` and `npm --prefix frontend test`
 - Lint: `ruff check .` and `npm --prefix frontend run lint` (TypeScript, React hooks, accessibility rules)
 - Coverage: `python -m pytest tests_py --cov` and `npm --prefix frontend run coverage`. Both fail below 98 % line
@@ -82,62 +155,39 @@ so the estimator learns. Other pages:
 - 3D build: `blender -b --factory-startup -P blender/run_all.py -- --stage w9`
 - GLB checks: `node tools/glb_check.mjs`
 
-## Village time, raid callouts and live input
+## 18. Security
+[SECURITY.md](SECURITY.md) and [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md). **No authentication: run it on
+localhost only.**
 
-- **Village planner** (`#/village`): the Upgrade & Economy agent (BUILDER) schedules builders, the Laboratory and hero
-  upgrades from the timers you type (as the game shows them). It flags an idle Laboratory and builders finishing within
-  3 h, and keeps every hero home for the clan's war days. With a clan tag it reads them from the official API: the
-  current war, or every Clan War League round. SENTINEL re-checks every hard rule on its own, and the plan is
-  sealed in the Proof Ledger. It is shown next to a naive plan that ignores wars. The scheduler is a deterministic greedy
-  list scheduler, not a constraint solver. Hero levels can be loaded from the official API.
-- **Live raid callouts** (run report): a script precomputed from the *verified* plan. Accepted risk warnings come
-  first, then every timed step with the real Clash of Clans units that fill the same role and your own levels. It is
-  spoken with Web Speech after you tap Go, with +5 s / Skip / Stop. Tournament mode turns it off. It is not real-time coaching.
-- **Live screen input** (upload dock): share your game window through the browser's own prompt, then grab frames as
-  PNG screenshots that are analysed like uploads. Read-only: nothing is sent to the game.
+## 19. Accessibility
+[ACCESSIBILITY.md](ACCESSIBILITY.md): 2D mode, keyboard support, live announcements, reduced motion, axe-core scan.
+WCAG 2.2 AA conformance is not claimed: no screen-reader audit has been done.
 
-## Quality at a glance
+## 20. Evaluation results
+Detector on 13 test images: precision 0.28, recall 0.47, mAP50 0.387, mAP50-95 0.277. Planted false claims: 20 of 20
+caught by the gate. Full tables and timings: [docs/DATASET_AND_PERFORMANCE.md](docs/DATASET_AND_PERFORMANCE.md).
+Final scorecard: [docs/FINAL_ENGINEERING_REPORT.md](docs/FINAL_ENGINEERING_REPORT.md).
 
-| Area | Where to look |
-|---|---|
-| Code quality | Layered layout, typed claims, claim templates, event and scene contracts, ruff + ESLint, requirements traceability in `governance/` |
-| Security | [SECURITY.md](SECURITY.md): headers, rate limits, bounded uploads, signed sessions, secrets and read-only scan in CI, dependency audits, hash-chained ledger, cross-provider review |
-| Efficiency | Small YOLO11n detector, Server-Sent Events for the live run, persistent game-engine process, lazily loaded 3D |
-| Testing | `tests_py/` and `frontend` tests, 98 % line-coverage gate on both, planted false claims, ablation, detector evaluation, CI on every push |
-| Accessibility | [ACCESSIBILITY.md](ACCESSIBILITY.md): 2D mode, keyboard use, skip links, screen-reader announcements, reduced motion |
-| Problem alignment | Every statement is a typed claim citing facts; code strikes claims that do not follow |
+## 21. Limitations
+- Weak detector; no Archer Towers or Walls; automatic grid fit often fails on real screenshots.
+- Trap zones are inferred from geometry, never confirmed.
+- Attacks are planned in Proofstrike's own game model; predictions can be far off.
+- Without a second independent model, model-written claims are never verified.
+- Rule values were read from the community wiki on 2026-12-04, not re-checked in game.
+- Timers are typed; no sourced upgrade cost or prerequisite data; no CP-SAT solver.
+- No authentication; not production ready.
+- Read-only: never taps, automates, overlays or reads game memory.
 
-## Layout
+## 22. Roadmap
+Label Archer Towers and Walls and more Town Hall levels; better grid fit; authentication and per-owner reads; sourced
+upgrade data and a constraint solver; calibrate trap and strategy estimates on real outcomes; browser end-to-end tests
+and a screen-reader audit.
 
-`core/` schemas, ledger, templates, gate, receipt · `agents/` the five agents, loop, LLM routing, prompts ·
-`app/` FastAPI and event bus · `sources/` official API · `rules/` Rules Pack · `vision/` detector, grid, redaction ·
-`sim/` path check and the shared game engine · `kb/` knowledge base · `eval/` baseline, hallucination test, planted claims, ablation · `contracts/` event and scene
-contracts · `blender/` 3D build scripts · `art/` GLBs and renders · `frontend/` web app · `governance/`
-requirements register and traceability.
+## 23. Screenshots and demo
+Renders of the original 3D room are in [art/renders](art/renders/final_overview_01.png). For a demo without a backend
+model, choose "watch a recorded run" on the home page (labelled REPLAY; recorded before the seven-agent change).
 
-## Accessibility
-
-Every page works with the keyboard: visible focus, labelled controls, dialogs that trap focus and close on Escape,
-tabs with arrow keys, skip links to the main content. The report has a text table of every fact. The agents can be opened from buttons as well as the 3D stations. The world maps take arrow
-keys and Enter and have a text building list; live updates are announced to screen readers. Animations and camera
-flights respect the system "reduce motion" setting. `eslint-plugin-jsx-a11y` runs in CI.
-
-## Limits
-
-- Read-only: Proofstrike never taps, automates, overlays or reads the game's memory, and never asks for a game login.
-- The hash chain proves the record was not changed after it was written. It does not prove the facts were right, or
-  that whoever recorded them was honest.
-- Path checks are approximate. They use Proofstrike's own A* model, not the game's troop AI.
-- Rule values were read from the community wiki on 2026-12-04, not re-checked in game. Contested values (Clan Castle
-  trigger radius, heroes in CWL while upgrading) use the cautious side and are labelled.
-- Without an independent second model (`VERIFIER_API_KEY`, or a second local model) model-written claims stay
-  disputed; they are never accepted on one model's word.
-- The attack is planned in Proofstrike's own game model. Real units are named by role (`agents/roles.py`), with no claim
-  of equal stats.
-- Builder and Laboratory timers are typed in. Reading them from screenshots (OCR) is not built.
-- The village planner does not model storage caps, and does not relax soft rules when a plan is infeasible.
-- The detector is trained on 125 public screenshots of Town Hall 13 bases. That set does not label Archer Towers or
-  Walls, so the detector cannot find them yet; they must be added by tapping or typed in.
+![War room overview](art/renders/final_overview_01.png)
 
 ## Credits
 

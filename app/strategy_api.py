@@ -23,8 +23,16 @@ from pydantic import BaseModel, Field
 
 from agents import roles as ROLE
 from agents import strategy as ST
+from agents import timing as TIM
+from app.ownership import require_owner
 
-NAMES = {"scout": "ARCHER", "tactician": "GRAND WARDEN", "critic": "GUARDIAN", "reviewer": "SENTINEL", "ledger": "MINER"}
+NAMES = {"scout": "ARCHER", "trapper": "MINER", "tactician": "GRAND WARDEN", "timing": "CLOCKTOWER",
+         "critic": "HEADHUNTER", "reviewer": "GUARDIAN", "ledger": "SCRIBE"}
+
+
+class ReplanReq(BaseModel):
+    after_s: float = Field(..., ge=0, le=600)
+    delay_s: float = Field(..., ge=-60, le=60)
 
 
 class OutcomeReq(BaseModel):
@@ -59,6 +67,7 @@ def make_router(ledger, bus, require_profile) -> APIRouter:
     def report(run_id: str, req: OutcomeReq, prof: dict = Depends(require_profile)):
         if ledger.run(run_id) is None:
             raise HTTPException(404, "unknown run")
+        require_owner(ledger, run_id, prof)
         pick = next((b["pick"] for b in strategy_lines(run_id) if "pick" in b), None)
         if not pick:
             raise HTTPException(409, "this run made no attack recommendation to compare with")
@@ -87,7 +96,12 @@ def make_router(ledger, bus, require_profile) -> APIRouter:
         stages = by("pipeline.stage")
         tracks = (by("scout.tracks") or [None])[-1]
         det = (by("scout.detection_done") or [{}])[-1]
+        traps = (by("trap.zones") or [None])[-1]
+        clock = (by("timing.plan") or [None])[-1]
+        critique = (by("strategy.critique") or [None])[-1]
         opinions = {
+            "trapper": (f"{len(traps['zones'])} inferred trap zone(s), none observed." if traps else "No trap estimate."),
+            "timing": (f"{len(clock['events'])} timed deployments over {clock['duration_s']} s." if clock else "No timeline."),
             "scout": f"{len(det.get('facts', []))} buildings detected"
                      + (f"; video tracks {tracks['summary']}" if tracks else "") + ".",
             "tactician": (f"{len(cands.get('candidates', []))} attack candidates; proposed "
@@ -102,7 +116,7 @@ def make_router(ledger, bus, require_profile) -> APIRouter:
                        f"{len(outcomes)} outcome record(s).") if sim and decision else "Nothing simulated.",
         }
         verdict = ("recommended" if decision and decision["result"] == "approved" and sim else "no recommendation")
-        return {"run_id": run_id, "verdict": verdict,
+        return {"run_id": run_id, "verdict": verdict, "trap_zones": traps, "timeline": clock, "critique": critique,
                 "recommendation": {**{k: decision[k] for k in ("style", "side", "predicted_pct")}, "simulated": sim} if decision else None,
                 "alternatives": cands.get("candidates", [])[:8], "opinions": opinions,
                 "opinion_names": NAMES, "debate": [m for m in msgs if m["kind"] in ("proposal", "challenge", "revision", "approval", "rejection")],
@@ -123,6 +137,9 @@ def make_router(ledger, bus, require_profile) -> APIRouter:
         warnings = [{"at": 0, "kind": "warning", "text": e["payload"]["text"], "claim_id": e["payload"]["claim_id"]}
                     for e in evs if e["type"] == "tactician.claim" and e["payload"].get("template") in warn_templates
                     and verdicts.get(e["payload"]["claim_id"]) == "accepted"]
+        warnings += [{"at": 0, "kind": "warning",
+                      "text": f"Possible trap near tile {z['tile'][0]},{z['tile'][1]} (inferred, not seen)."}
+                     for z in plan.get("trap_zones", []) if z["level"] == "high"][:3]
         owned = plan.get("owned") or {}
         steps = []
         for s in plan["steps"]:
@@ -134,5 +151,22 @@ def make_router(ledger, bus, require_profile) -> APIRouter:
                 "army": ROLE.army_roles(plan["army"], owned), "callouts": warnings + steps,
                 "label": "Precomputed from the verified plan: not real-time coaching. Read-only: nothing is sent to the game.",
                 "role_note": ROLE.ROLE_NOTE}
+
+    @router.post("/runs/{run_id}/replan")
+    def replan(run_id: str, req: ReplanReq, prof: dict = Depends(require_profile)):
+        """CLOCKTOWER again: the battle ran late or early, so move everything from `after_s` on by `delay_s`."""
+        if not ledger.run(run_id):
+            raise HTTPException(404, "unknown run")
+        require_owner(ledger, run_id, prof)
+        plan = next((b["plan"] for b in reversed(strategy_lines(run_id)) if "plan" in b), None)
+        if not plan or not plan.get("timeline"):
+            raise HTTPException(409, "this run has no timeline to replan")
+        out = TIM.replan(plan["timeline"], req.after_s, req.delay_s)
+        problems = TIM.check(out)
+        if problems:
+            raise HTTPException(422, "; ".join(problems))
+        line = ledger.append("strategy", {"replan": {"after_s": req.after_s, "delay_s": req.delay_s, "profile": prof["id"],
+                                                     "timeline": out}}, run_id=run_id)
+        return {"run_id": run_id, "timeline": out, "ledger_seq": line["seq"], "ledger_hash": line["hash"]}
 
     return router

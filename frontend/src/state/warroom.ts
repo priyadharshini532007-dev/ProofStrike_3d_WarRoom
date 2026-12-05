@@ -13,7 +13,7 @@
  *   `gapAfter` so the bus refetches the missing events, then they arrive in order.
  * - run.started with a new run_id starts a fresh state (the source label is kept).
  */
-import type {
+import type { CritiquePayload, TimingPayload, TrapsPayload,
   AgentKey, ApprovalPayload, CandidatesPayload, ClaimPayload, DecisionPayload, Envelope, FactDetection, MessagePayload,
   ObjectionPayload, OutcomePayload, ReceiptPayload, Ring, SimulationPayload, StagePayload, Tile, ToolPayload, TracksPayload,
   VerdictPayload, VotePayload,
@@ -58,6 +58,9 @@ export interface WarRoomState {
   receipt: ReceiptPayload | null;
   verify: { ok: boolean; checked: number; broken_at?: number; seq: number } | null;
   approval: (ApprovalPayload & { seq: number; ledger_hash: string | null }) | null;
+  traps: TrapsPayload | null;
+  timeline: TimingPayload | null;
+  critique: CritiquePayload | null;
   log: LogEntry[];
   feed: FeedItem[];
   /** The agent the latest event of a running run came from (drives the camera tour); null when idle/finished. */
@@ -118,6 +121,9 @@ export function initialState(source: SourceInfo = { kind: "none", label: "no sou
     tracks: null,
     candidates: null,
     decision: null,
+    traps: null,
+    timeline: null,
+    critique: null,
     simulation: null,
     outcomes: [],
   };
@@ -249,6 +255,12 @@ function applyPayload(s: WarRoomState, env: Envelope): WarRoomState {
       return { ...s, candidates: p as CandidatesPayload };
     case "strategy.decision":
       return { ...s, decision: p as DecisionPayload };
+    case "trap.zones":
+      return { ...s, traps: p as TrapsPayload };
+    case "timing.plan":
+      return { ...s, timeline: p as TimingPayload };
+    case "strategy.critique":
+      return { ...s, critique: p as CritiquePayload };
     case "simulation.result":
       return { ...s, simulation: p as SimulationPayload };
     case "outcome.recorded":

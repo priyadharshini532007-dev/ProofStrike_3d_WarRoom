@@ -29,6 +29,12 @@ export class Sequencer {
   private held = new Map<string, Map<number, Envelope>>();
   constructor(private deliver: (e: Envelope) => void, private requestGap: (runId: string, after: number) => void) {}
 
+  /** Forget a run, so that following it again replays it from its first event. */
+  forget(runId: string): void {
+    this.last.delete(runId);
+    this.held.delete(runId);
+  }
+
   lastSeq(runId: string): number {
     return this.last.get(runId) ?? 0;
   }
@@ -67,6 +73,7 @@ export class LiveSource {
 
   start(runId?: string): void {
     this.stop();
+    if (runId) this.seqr.forget(runId);      // the screen was reset: the run must be delivered again from event 1
     this.dispatch({ kind: "connection", status: "connecting" });
     const url = runId ? `/api/stream?run_id=${encodeURIComponent(runId)}&after=0` : "/api/stream";
     const es = new EventSource(url);

@@ -2,7 +2,7 @@
  * frontend/src/fallback/Blueprint2D.tsx - the 2D screen (REQ-APP-002, REQ-WEB-016): same state, no WebGL.
  * Chosen when WebGL2 is missing, ?mode=2d, the GLBs fail to load, or the player accepts the low-FPS prompt.
  * Draws the 44x44 grid in a top-down isometric view: buildings, confirm markers, range rings, routes and Critic traces,
- * plus the five agents' status chips.
+ * plus the seven agents' status chips and MINER's inferred trap zones (dashed, labelled inferred).
  */
 import { AGENTS } from "../events/types";
 import { claimShown, visibleClaims, type WarRoomState } from "../state/warroom";
@@ -49,6 +49,17 @@ export default function Blueprint2D({ state, selected, onSelectFact }: { state: 
             <polygon key={id} points={poly} fill={fill} fillOpacity={0.75} stroke={cited.has(id) ? "#fff" : "#0B1220"} strokeWidth={cited.has(id) ? 2 : 0.7} onClick={() => onSelectFact?.(id)}>
               <title>{`${id} ${f.cls} (${f.status}, conf ${f.conf})`}</title>
             </polygon>
+          );
+        })}
+        {(state.traps?.zones ?? []).map((z) => {
+          const [cx, cy] = iso(z.tile[0] + 0.5, z.tile[1] + 0.5);
+          return (
+            <g key={z.id}>
+              <ellipse cx={cx} cy={cy} rx={S * 1.1} ry={S * 0.55} fill="#FF8A3D" fillOpacity={0.25} stroke="#FF8A3D" strokeDasharray="3 2">
+                <title>{`${z.id} possible trap (inferred, ${z.level})`}</title>
+              </ellipse>
+              <text x={cx} y={cy + 3} textAnchor="middle" fontSize={9} fill="#FFD7BF">?{z.id.slice(2)}</text>
+            </g>
           );
         })}
         {visibleClaims(state).map((c) => {

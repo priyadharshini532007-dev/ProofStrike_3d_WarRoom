@@ -51,6 +51,18 @@ describe("LiveSource", () => {
     expect(FakeES.last.closed).toBe(true);
     new LiveSource(() => {}).accept("x"); // default onStats
   });
+
+  it("delivers a run again from its first event when it is followed a second time", () => {
+    vi.stubGlobal("EventSource", FakeES);
+    const acts: Action[] = [];
+    const src = new LiveSource((a) => acts.push(a));
+    for (let i = 0; i < 2; i++) {
+      src.start(RUN_ID);
+      src.accept(JSON.stringify(EVENTS[0]));
+    }
+    expect(acts.filter((a) => a.kind === "event")).toHaveLength(2);
+    src.stop();
+  });
 });
 
 describe("ReplaySource", () => {

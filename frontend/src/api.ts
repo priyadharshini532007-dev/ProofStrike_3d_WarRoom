@@ -1,6 +1,7 @@
 /*
  * frontend/src/api.ts - calls to app/main.py (proxied by Vite under /api). Errors are thrown with the server's message.
  */
+import type { AgentKey, Timeline } from "./events/types";
 import type { LedgerLine } from "./events/types";
 
 async function j<T>(r: Response): Promise<T> {
@@ -45,7 +46,7 @@ export interface WorldState extends WorldSummary { now: number; base: { building
 export interface AttackRef { style: string; side: string; stars: number; pct: number }
 export interface PlaceExplanation {
   verdict: "good" | "neutral" | "bad" | "invalid"; confidence: number | null; confidence_basis?: string; reason?: string; delta_pct?: number; delta_stars?: number;
-  opinions: Partial<Record<"scout" | "tactician" | "critic" | "reviewer" | "ledger", string>>;
+  opinions: Partial<Record<AgentKey, string>>;
   explanation: { valid: boolean; reason?: string; kind?: string; name?: string; cost?: { res: string; amount: number; have: number; affordable: boolean }; before?: { cover: Cover; attack: { best: AttackRef | null } }; after?: { cover: Cover; attack: { best: AttackRef | null } };
     alternatives?: { x: number; y: number; cover: Cover | null; attack: AttackRef | null }[]; note?: string };
 }
@@ -67,13 +68,14 @@ export interface KbCoverage { built: boolean; sourced: number; unknown: number; 
 export interface KbLookup { subject: string; aspect: string; rule: string | null; status: string; value: unknown; unit: string | null; rule_id: string | null; min?: number;
   sources: { url: string; read: string | null; says: string }[]; manual_refs: { id: string; title: string }[]; model: { name: string; range: number | null; targets: string | null; size: number; note: string } | null; reason?: string; note?: string }
 
-export interface UpgradeIn { name: string; kind: "building" | "hero" | "lab"; hours: number; priority: number; cost?: { res: "gold" | "elixir" | "dark"; amount: number } | null }
+export interface UpgradeIn { requires?: string[]; due_h?: number | null; name: string; kind: "building" | "hero" | "lab"; hours: number; priority: number; cost?: { res: "gold" | "elixir" | "dark"; amount: number } | null }
 export interface WarWindow { label: string; start_h: number; end_h: number }
-export interface VillageReq { builders: number[]; lab_h: number; resources: Partial<Record<"gold" | "elixir" | "dark", number>>; wars: WarWindow[]; upgrades: UpgradeIn[]; clan_tag?: string | null }
+export interface VillageReq { caps?: Partial<Record<"gold" | "elixir" | "dark", number>>; builders: number[]; lab_h: number; resources: Partial<Record<"gold" | "elixir" | "dark", number>>; wars: WarWindow[]; upgrades: UpgradeIn[]; clan_tag?: string | null }
 export interface PlanRow { id: string; name: string; kind: string; worker: string; start_h: number; end_h: number; hours: number; priority: number;
   cost: UpgradeIn["cost"]; why: string[]; affordable: boolean | null; short?: { res: string; amount: number } }
 export interface PlanMetrics { finish_h: number; idle_builder_hours: number; lab_idle_hours: number; hero_war_conflicts: number; items: number; unaffordable_now: number }
 export interface VillagePlan {
+  infeasible?: { id: string; name: string; reason: string }[]; feasible?: boolean; method?: string;
   plan: PlanRow[]; alerts: string[]; verification: { result: "approved" | "rejected"; checks: { rule: string; ok: boolean; detail: string }[] };
   metrics: PlanMetrics; baseline: { name: string; metrics: PlanMetrics; hero_war_conflicts: number };
   messages: { from: string; to: string; kind: string; text: string }[]; note: string; wars: WarWindow[]; war_source: string | null;
@@ -118,6 +120,7 @@ export const api = {
     fetch("/api/agents").then((r) => j<{ runs: number; generated_at: string; agents: Record<string, Omit<AgentProfileData, "runs" | "generated_at">> }>(r))
       .then((all) => ({ ...all.agents[key], runs: all.runs, generated_at: all.generated_at }) as AgentProfileData),
   // ---- village time: the Upgrade & Economy agent (agents/economy.py) and live raid callouts
+  replan: (runId: string, after_s: number, delay_s: number) => post(`/api/runs/${runId}/replan`, { after_s, delay_s }).then((r) => j<{ timeline: Timeline; ledger_seq: number; ledger_hash: string }>(r)),
   villagePlan: (body: VillageReq) => post("/api/village/plan", body).then((r) => j<VillagePlan>(r)),
   callouts: (runId: string) => fetch(`/api/runs/${runId}/callouts`).then((r) => j<CalloutScript>(r)),
   account: (tag: string) => post("/api/account", { tag }).then((r) => j<{ mode: string; facts: AccountFact[] }>(r)),

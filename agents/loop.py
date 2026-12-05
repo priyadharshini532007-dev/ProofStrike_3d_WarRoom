@@ -3,8 +3,8 @@ agents/loop.py - the fixed-order state machine: Scout -> Tactician -> Critic -> 
 (M7: REQ-LOOP-001/002/003, REQ-TAC-004), run as the master prompt's 10-stage decision pipeline (REQ-MP-018):
   1 perception (Scout, + video tracks)   2 state reconstruction (facts -> game-model base)   3 knowledge retrieval (KB)
   4 agent analysis (tasks; Tactician claims)   5 strategy generation (8 candidates, estimator)   6 agent debate
-  (Critic objections + one revision; GUARDIAN challenges the proposed attack)   7 decision verification (Reviewer
-  verdicts; SENTINEL checks the attack fits)   8 simulation (game engine)   9 outcome evaluation (predicted vs
+  (Critic objections + one revision; HEADHUNTER challenges the proposed attack)   7 decision verification (Reviewer
+  verdicts; GUARDIAN checks the attack fits)   8 simulation (game engine)   9 outcome evaluation (predicted vs
   simulated)   10 improvement (estimator update stored). Every stage is a pipeline.stage event; agents talk with
   agent.message events and every tool they call is an agent.tool event, all written to the ledger first.
 
@@ -35,6 +35,8 @@ from agents import roles as ROLE
 from agents import scout as SC
 from agents import strategy as ST
 from agents import tactician as TAC
+from agents import timing as TIM
+from agents import trapper as TRAP
 from agents.llm import LLM
 from core.canonical import hash_record, sha256_hex
 from core.gate import Gate
@@ -82,7 +84,7 @@ class Trace:
         return r
 
 
-AGENT_KEYS = ("scout", "tactician", "critic", "reviewer", "ledger")
+AGENT_KEYS = ("scout", "tactician", "critic", "reviewer", "ledger", "trapper", "timing")
 
 
 @dataclass
@@ -202,6 +204,18 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, r
         tr.stage(3, "done", f"{len(used)} sourced rules retrieved; {len(unknown)} unknown (not guessed)",
                  {"rules": used, "unknown": unknown[:40]})
 
+        # MINER - inferred trap zones from the geometry of what ARCHER saw
+        agent = "trapper"
+        bus.emit(run_id, "agent.started", "trapper", {"agent": "trapper"})
+        fact_rows = list(facts.values())
+        traps = tr.tool("trapper", "agents/trapper.py geometry heuristic", lambda: TRAP.predict(fact_rows),
+                        lambda r: f"{len(r['zones'])} inferred zones ({r['evidence_level']})")
+        bus.emit(run_id, "trap.zones", "trapper", traps, record=("strategy", {"traps": traps}, None))
+        tr.msg("trapper", "tactician", "observation",
+               f"{len(traps['zones'])} inferred trap zone(s); none of them is observed. {traps['note']}")
+        bus.emit(run_id, "agent.done", "trapper", {"agent": "trapper", "outputs": len(traps["zones"])},
+                 record=("run", {"agent_done": "trapper", "zones": len(traps["zones"])}, None))
+
         # Stage 4 - agent analysis: tasks to the agents, the Tactician's typed claims
         tr.msg("system", "scout", "task", "Read the screenshot: detect, place on the grid, flag uncertainty.")
         tr.msg("scout", "tactician", "observation",
@@ -238,7 +252,14 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, r
         else:
             tr.stage(5, "skipped", "no world state (stage 2)")
 
-        # Stage 6 - agent debate: Critic objections on claims (+ one revision) and GUARDIAN on the attack
+        # CLOCKTOWER - the clock of the attack GRAND WARDEN would propose (with its funnel wave)
+        timeline, plan_rev, risks = None, 0, []
+        if cands:
+            agent = "timing"
+            plan_rev += 1
+            timeline = _clock(bus, run_id, tr, ST.funnel(cands[0]), fact_rows, cands, plan_rev)
+
+        # Stage 6 - agent debate: HEADHUNTER objections on claims and on the attack (one revision each)
         agent = "critic"
         objections = []
         if use_critic and claims:
@@ -262,10 +283,12 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, r
             pick, dmsgs = ST.debate(cands)
             for m in dmsgs:
                 tr.msg(m["from"], m["to"], m["kind"], m["text"])
+            pick, timeline, risks, plan_rev = _challenge(bus, run_id, tr, pick, cands, traps["zones"], fact_rows,
+                                                         timeline, plan_rev)
         tr.stage(6, "done", f"{len(objections)} objections on claims; attack debate: "
                  + (f"{pick['style']} from the {pick['side']}" if pick else "no candidate"))
 
-        # Stage 7 - decision verification: claim verdicts (Reviewer) + the attack's fit (SENTINEL)
+        # Stage 7 - decision verification (GUARDIAN): claim verdicts + the attack's fit and its timeline
         agent = "reviewer"
         verdicts, wording, _ = REV.run_reviewer(bus, run_id, scout.claims + claims, facts, gate, llm,
                                                 meta.get("provider"), use_verifier=use_verifier)
@@ -275,12 +298,16 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, r
                    f"{v.claim} {v.result}: {v.reason}", [v.claim])
         decision = None
         if pick:
-            decision = ST.verify(pick, limits)
+            decision = _guard(pick, limits, timeline, risks)
             if decision["result"] == "rejected":
                 for alt in cands:
-                    d2 = ST.verify(alt, limits)
+                    alt = ST.funnel(alt)
+                    t2 = TIM.timeline(alt)
+                    d2 = _guard(alt, limits, t2, CRIT.critique_strategy(alt, traps["zones"], fact_rows, t2))
                     if d2["result"] == "approved":
-                        pick, decision = alt, d2
+                        pick, decision, plan_rev = alt, d2, plan_rev + 1
+                        timeline = _clock(bus, run_id, tr, pick, fact_rows, cands, plan_rev)
+                        risks = CRIT.critique_strategy(pick, traps["zones"], fact_rows, timeline)
                         break
             dp = {"style": pick["style"], "side": pick["side"], "predicted_pct": pick["predicted_pct"],
                   "result": decision["result"], "reason": decision["reason"], "checks": decision["checks"]}
@@ -289,7 +316,8 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, r
             plan = {"army": pick.get("army", {}),
                     "steps": [{k: s[k] for k in ("at", "text", "troop", "spell", "ability") if s.get(k) not in (None, "")}
                               for s in pick.get("steps", []) if s.get("text")],
-                    "owned": ROLE.owned_levels([f.model_dump(mode="json") for f in inputs.account_facts])}
+                    "owned": ROLE.owned_levels([f.model_dump(mode="json") for f in inputs.account_facts]),
+                    "timeline": timeline, "trap_zones": traps["zones"], "risks": risks}
             bus.emit(run_id, "strategy.decision", "reviewer", dp,
                      record=("strategy", {"decision": dp, "pick": feat, "plan": plan}, None))
             tr.msg("reviewer", "critic", "approval" if decision["result"] == "approved" else "rejection",
@@ -333,6 +361,14 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, r
         # 5. Proof Ledger
         agent = "ledger"
         bus.emit(run_id, "agent.started", "ledger", {"agent": "ledger"})
+        counts = {r: sum(1 for v in verdicts.values() if v.result == r) for r in ("accepted", "struck", "disputed")}
+        final = {"attack": decision["result"] if decision else "no candidate", "claims": counts,
+                 "objections": len(objections), "trap_zones": len(traps["zones"]), "risks": len(risks),
+                 "timeline_events": len(timeline["events"]) if timeline else 0}
+        tr.msg("ledger", "all", "observation",
+               f"Final record: attack {final['attack']}; claims {counts['accepted']} verified, {counts['struck']} rejected, "
+               f"{counts['disputed']} held; {final['trap_zones']} inferred trap zones.")
+        bus.record(run_id, "run", {"final_decision": final}, run_id)
         receipt, line = make_receipt(ledger, run_id, list(facts), [v.id for v in verdicts.values()], rules.hash,
                                      scout.image_hash, append=False)
         bus.emit(run_id, "receipt.ready", "ledger",
@@ -362,6 +398,60 @@ def run_pipeline(bus, rules: RulesPack, inputs: RunInputs, llm: LLM | None, *, r
     ledger.upsert_run(run_id, status=out.status, receipt_hash=out.receipt_hash,
                       finished_at=datetime.now(UTC).isoformat())
     return out
+
+
+def _clock(bus, run_id, tr, pick, facts, cands, revision):
+    """CLOCKTOWER: build, record and announce the timeline of one candidate."""
+    bus.emit(run_id, "agent.started", "timing", {"agent": "timing"})
+    plan = tr.tool("timing", "agents/timing.py timeline", lambda: TIM.timeline(pick),
+                   lambda r: f"{len(r['events'])} timed deployments in {len(r['phases'])} phases")
+    payload = {"revision": revision, **plan, "blueprint": ST.blueprint(pick, facts, cands)}
+    bus.emit(run_id, "timing.plan", "timing", payload, record=("strategy", {"timing": payload}, None))
+    bus.emit(run_id, "agent.done", "timing", {"agent": "timing", "outputs": len(plan["events"])},
+             record=("run", {"agent_done": "timing", "events": len(plan["events"])}, None))
+    return plan
+
+
+def _challenge(bus, run_id, tr, pick, cands, zones, facts, timeline, revision):
+    """HEADHUNTER on the attack, with one bounded revision: only a candidate with strictly fewer high risks replaces
+    the pick. Returns (pick, timeline, risks, revision)."""
+    first = (cands[0]["style"], cands[0]["side"])
+    pick = ST.funnel(pick)
+    if (pick["style"], pick["side"]) != first:
+        revision += 1
+        timeline = _clock(bus, run_id, tr, pick, facts, cands, revision)
+
+    def say(p, risks, action):
+        bus.emit(run_id, "strategy.critique", "critic",
+                 {"style": p["style"], "side": p["side"], "risks": risks, "action": action},
+                 record=("strategy", {"critique": risks, "of": f"{p['style']}/{p['side']}", "action": action}, None))
+
+    risks = CRIT.critique_strategy(pick, zones, facts, timeline)
+    better = None
+    if CRIT.high_risks(risks):
+        for alt in map(ST.funnel, cands):
+            found = CRIT.critique_strategy(alt, zones, facts, TIM.timeline(alt))
+            if CRIT.high_risks(found) < CRIT.high_risks(risks):
+                better = (alt, found)
+                break
+    say(pick, risks, "revised" if better else "keep")
+    for k in risks:
+        tr.msg("critic", "tactician", "challenge", f"{k['id']} {k['severity']}: {k['reason']}. {k['recommendation']}.")
+    if better:
+        pick, risks = better
+        tr.msg("tactician", "critic", "revision", f"Revised to {pick['style']} from the {pick['side']}: fewer high risks.")
+        revision += 1
+        timeline = _clock(bus, run_id, tr, pick, facts, cands, revision)
+        say(pick, risks, "keep")
+    return pick, timeline, risks, revision
+
+
+def _guard(pick, limits, timeline, risks=()):
+    """GUARDIAN on the attack: it must fit the army space, its timeline must hold together, and it must rest on
+    something observed (an attack on a base with nothing placed is never approved)."""
+    d = ST.verify(pick, limits)
+    problems = TIM.check(timeline) + [r["reason"] for r in risks if r["kind"] == "unsupported"]
+    return {**d, "result": "rejected", "reason": "; ".join(problems)} if problems else d
 
 
 def _tactician(bus, run_id, facts, llm, ids, objections=None, previous=None):

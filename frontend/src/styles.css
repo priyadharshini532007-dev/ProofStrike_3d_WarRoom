@@ -167,7 +167,7 @@ header .back { border-color: #3FE0FF; color: #DFF7FF; }
   background: radial-gradient(ellipse at top, #0B1830 0%, var(--bg) 60%); }
 .runpage > header { position: sticky; top: 0; z-index: 5; background: rgba(5,7,13,.92); backdrop-filter: blur(6px); }
 .runpage .back { border-color: #3FE0FF; } .runstatus { color: var(--dim); }
-.agentcards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 0 14px; }
+.agentcards { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; padding: 0 14px; }
 .agentcard { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; text-align: left; padding: 12px; border-radius: 12px;
   background: rgba(14,24,46,.8); border: 1px dashed #2A3A58; transition: box-shadow .3s, border-color .3s; }
 .agentcard .n { grid-row: span 3; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: #1A2233; }
@@ -390,7 +390,7 @@ input { font: inherit; color: var(--text); background: #0A1628; border: 1px soli
 /* ---- decision pipeline panel (PipelinePanel.tsx) */
 .pipeline { margin: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .pipeline h3 { margin: 0 0 8px; color: #fff; }
-.pl-stages { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-bottom: 10px; }
+.pl-stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); overflow-wrap: anywhere; gap: 4px; margin-bottom: 10px; }
 .pl-st { padding: 5px 6px; border-radius: 5px; border: 1px solid var(--line); font-size: 11px; color: var(--dim); background: #0A1222; }
 .pl-st.running { border-color: var(--you); color: #fff; } .pl-st.done { border-color: rgba(62,230,138,.6); color: #DFFFEA; }
 .pl-st.failed { border-color: var(--bad); color: #FFD6DA; } .pl-st.skipped { border-color: var(--warn); color: #FFE7B8; }
@@ -442,7 +442,7 @@ input { font: inherit; color: var(--text); background: #0A1628; border: 1px soli
 .kb-ch { border-bottom: 1px solid var(--line); }
 .kb-chh { width: 100%; text-align: left; background: none; border: 0; padding: 6px 2px; } .kb-chh small { color: var(--dim); margin-left: 6px; }
 .kb-ch ul { margin: 0 0 8px; padding-left: 20px; font-size: 12px; } .kb-ch li.s-unknown { color: var(--dim); } .kb-ch li.s-sourced { color: #DFFFEA; }
-@media (max-width: 900px) { .wsplit, .wnew-row { grid-template-columns: 1fr; } .pl-stages { grid-template-columns: repeat(5, 1fr); } }
+@media (max-width: 900px) { .wsplit, .wnew-row { grid-template-columns: 1fr; } }
 .ap-hist li.bad { color: var(--bad); }
 
 /* ---- accessibility (src/ui/a11y.tsx) */
@@ -479,3 +479,12 @@ input { font: inherit; color: var(--text); background: #0A1628; border: 1px soli
 .valerts li { color: var(--warn); } .vmsgs li { margin: 3px 0; }
 .callout-now { font-size: 16px; font-weight: 700; color: #fff; min-height: 1.4em; }
 .callout-list li.done { color: var(--dim); }
+
+/* Seven agents: the cards wrap on narrower screens instead of shrinking out of reading size. */
+@media (max-width: 1200px) { .agentcards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .agentcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.strategy { grid-column: 1 / -1; overflow-x: auto; } .strategy .chip { display: inline-block; margin: 0 6px 6px 0; }
+.risks li { margin: 4px 0; } .strategy .vrow button { min-height: 44px; }
+
+/* links on the dark ground: the browser default blue is about 2:1 here; this is above 4.5:1. Zero specificity, so any class still wins. */
+:where(a) { color: #9FDDF0; }

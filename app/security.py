@@ -8,6 +8,7 @@ RateLimit        a per-client sliding window over write requests (POST / DELETE)
                  Over the limit -> 429 with Retry-After. In memory, per process: enough for a local single-user app.
 Upload checks    read_bounded() reads at most `limit` bytes (an oversize upload is refused without being held in memory),
                  is_image() checks PNG / JPEG magic bytes rather than trusting the file name or the client's content type.
+allowed_hosts() lists the Host names the API accepts (a defence against DNS rebinding).
 Limits can be changed with PROOFSTRIKE_RATE_WRITES and PROOFSTRIKE_RATE_RUNS (requests per minute).
 """
 from __future__ import annotations
@@ -26,6 +27,12 @@ MAX_SCREENSHOT = 15 * 1024 * 1024
 MAX_VIDEO = 200 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 JPEG_MAGIC = b"\xff\xd8\xff"
+
+def allowed_hosts() -> list[str]:
+    """Host names the API answers to. A page on another site that points its own name at 127.0.0.1 (DNS rebinding)
+    sends that name as Host and is refused. Set PROOFSTRIKE_ALLOWED_HOSTS (comma separated) to serve another name."""
+    return [h.strip() for h in os.environ.get("PROOFSTRIKE_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
+
 
 HEADERS = {
     "X-Content-Type-Options": "nosniff",

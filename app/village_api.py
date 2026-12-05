@@ -2,7 +2,7 @@
 app/village_api.py - village time (REQ-X2-002, REQ-X2-004): the Upgrade & Economy agent's schedule over HTTP.
 
 POST /api/village/plan   (signed-in profile)  the player's builders, Laboratory, resources, wanted upgrades and war
-                         windows -> schedule + SENTINEL's checks + naive comparison, sealed in the Proof Ledger.
+                         windows -> schedule + GUARDIAN's checks + naive comparison, sealed in the Proof Ledger.
                          With clan_tag, the battle days of the current war - or of every Clan War League round the
                          clan is in - are read from the official API and added as war windows (heroes must be home);
                          without a token or with a private war log it says so (503).
@@ -31,6 +31,8 @@ class UpgradeIn(BaseModel):
     hours: float = Field(..., gt=0, le=24 * 30)
     priority: int = Field(3, ge=1, le=5)
     cost: Cost | None = None
+    requires: list[str] = Field(default_factory=list, max_length=10)
+    due_h: float | None = Field(None, ge=0, le=24 * 120)
 
 
 class WarIn(BaseModel):
@@ -44,6 +46,7 @@ class VillageReq(BaseModel):
     lab_h: float = Field(0, ge=0, le=24 * 30)
     resources: dict[Literal["gold", "elixir", "dark"], float] = {}
     wars: list[WarIn] = Field([], max_length=10)
+    caps: dict[Literal["gold", "elixir", "dark"], float] = Field(default_factory=dict)
     upgrades: list[UpgradeIn] = Field(..., min_length=1, max_length=40)
     clan_tag: str | None = Field(None, max_length=15)
 
@@ -104,8 +107,11 @@ def make_router(ledger, require_profile) -> APIRouter:
                 raise HTTPException(503, f"could not read the clan's war from the official API: {exc}") from exc
             source = (f"official API: {len(found)} battle day(s)" if found else "official API: the clan is not in a war right now")
             wars.extend(found)
-        v = EC.Village(builders=req.builders, lab=req.lab_h, resources=dict(req.resources), wars=wars,
-                       items=[EC.Item(f"U{i + 1}", u.name, u.kind, u.hours, u.priority, u.cost.model_dump() if u.cost else None)
+        if len({u.name for u in req.upgrades}) != len(req.upgrades):
+            raise HTTPException(422, "every upgrade needs its own name: prerequisites refer to names")
+        v = EC.Village(builders=req.builders, lab=req.lab_h, resources=dict(req.resources), wars=wars, caps=dict(req.caps),
+                       items=[EC.Item(f"U{i + 1}", u.name, u.kind, u.hours, u.priority, u.cost.model_dump() if u.cost else None,
+                                      tuple(u.requires), u.due_h)
                               for i, u in enumerate(req.upgrades)])
         try:
             out = EC.plan_village(v)

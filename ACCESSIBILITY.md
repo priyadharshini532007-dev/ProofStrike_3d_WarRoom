@@ -28,6 +28,18 @@ stay faded (WCAG exempts inactive controls). The faded upload dock in focus mode
 Buttons, inputs and selects on the village planner, the callouts panel, the upload dock and the page headers have a
 44 px minimum height (WCAG 2.5.8 asks 24 px; 2.5.5 AAA asks 44 px).
 
+## Automated scan
+`frontend/src/ui/axe.test.tsx` runs axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules) on the village planner, the run
+panels with all seven agent cards, and the 2D cover page: no violations on 2026-12-05. Colour contrast is switched off
+in that test (jsdom has no layout), and a browser check found one contrast failure it could not see: default blue links
+on the dark ground (about 2:1), now #9FDDF0 (13.5:1 on the page).
+
+Trap zone ranks, risk severities and verdict states are written as a symbol and a word, never colour alone.
+
+## Manual testing recorded
+2026-12-05, built-in Chromium browser: run page and village planner opened and read as text at about 800 to 1024 px;
+horizontal overflow of the pipeline strip found and fixed. This was not a keyboard-only or screen-reader session.
+
 ## Not yet verified
 - The 3D game HUD still uses some buttons smaller than 44 px.
 - Contrast was computed from the stylesheet colours, not measured in a browser audit tool.

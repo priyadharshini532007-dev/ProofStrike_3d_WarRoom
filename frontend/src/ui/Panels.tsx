@@ -87,7 +87,7 @@ export function EvidenceDrawer({ state, claim, imgUrl, rules }: { state: WarRoom
         </p>
       )}
       {claim.objections.map((o, i) => (
-        <p key={i} className="objection">GUARDIAN ({o.kind}{o.approximate ? ", approximate" : ""}): {o.reason}</p>
+        <p key={i} className="objection">HEADHUNTER ({o.kind}{o.approximate ? ", approximate" : ""}): {o.reason}</p>
       ))}
       <table>
         <thead><tr><th>Fact</th><th>What</th><th>Tile</th><th>Conf</th><th>Status</th><th>Crop</th></tr></thead>

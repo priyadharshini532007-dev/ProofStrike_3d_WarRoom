@@ -184,3 +184,43 @@ def test_callouts_refusals(client, monkeypatch):
     run = client.app.state.bus.new_run_id()
     client.app.state.ledger.upsert_run(run, status="finished", mode="live")
     assert client.get(f"/api/runs/{run}/callouts").status_code == 409
+
+
+# ------------------------------------------------------------------ Build Mode: prerequisites, caps, deadlines
+
+def test_prerequisites_are_respected_and_infeasible_items_are_listed():
+    v = _v(builders=[0, 0], wars=[], caps={"gold": 1000}, items=[
+        EC.Item("A", "Walls", "building", 5, 1),
+        EC.Item("B", "Town Hall", "building", 10, 5, requires=("Walls",)),
+        EC.Item("C", "Vault", "building", 1, 3, {"res": "gold", "amount": 5000}),
+        EC.Item("D", "After vault", "building", 1, 3, requires=("Vault",)),
+        EC.Item("E", "Ghost", "building", 1, 3, requires=("Nothing",)),
+        EC.Item("F", "Loop one", "building", 1, 3, requires=("Loop two",)),
+        EC.Item("G", "Loop two", "building", 1, 3, requires=("Loop one",)),
+    ])
+    out = EC.plan_village(v)
+    rows = {r["name"]: r for r in out["plan"]}
+    assert set(rows) == {"Walls", "Town Hall"} and rows["Town Hall"]["start_h"] >= rows["Walls"]["end_h"]
+    why = {x["name"]: x["reason"] for x in out["infeasible"]}
+    assert "storage cap" in why["Vault"] and "not in the queue" in why["Ghost"]
+    assert "circular" in why["Loop one"] and "circular" in why["After vault"]
+    assert out["verification"]["result"] == "approved" and out["feasible"] is False
+    bad = [dict(r) for r in out["plan"]]
+    next(r for r in bad if r["name"] == "Town Hall").update(start_h=0, end_h=10)
+    assert "prerequisites finished first" in {c["rule"] for c in EC.verify(v, bad)["checks"] if not c["ok"]}
+
+
+def test_every_order_is_tried_to_meet_a_deadline_and_late_ones_are_reported():
+    items = [EC.Item("A", "Big", "building", 20, 5), EC.Item("B", "Urgent", "building", 5, 1, due_h=6)]
+    out = EC.plan_village(_v(builders=[0], wars=[], items=items))
+    assert [r["name"] for r in out["plan"]] == ["Urgent", "Big"] and out["late"] == [] and out["feasible"]
+    assert out["method"] == "every valid order tried"
+    tight = EC.plan_village(_v(builders=[10], wars=[], items=items))
+    assert [x["name"] for x in tight["late"]] == ["Urgent"] and any("Late:" in a for a in tight["alerts"])
+    long = EC.plan_village(_v(builders=[0], wars=[], items=[EC.Item(str(i), f"u{i}", "building", 1, 3) for i in range(9)]))
+    assert long["method"] == "priority order with gap filling" and len(long["plan"]) == 9
+
+
+def test_duplicate_upgrade_names_are_refused(client):  # noqa: F811
+    up = {"name": "Cannon", "kind": "building", "hours": 1}
+    assert client.post("/api/village/plan", json={"builders": [0], "upgrades": [up, up]}).status_code in (401, 422)

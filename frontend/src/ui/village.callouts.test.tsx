@@ -64,7 +64,7 @@ describe("VillagePage", () => {
     const body = JSON.parse(String(calls.find((c) => c.url.includes("/village/plan"))!.init!.body));
     expect(body).toMatchObject({ builders: [0, 3], lab_h: 1, clan_tag: "#2PP", wars: [{ label: "war A", start_h: 10, end_h: 34 }],
       upgrades: [{ name: "Archer Queen 90", kind: "hero", hours: 72, priority: 5, cost: { res: "dark", amount: 200000 } }] });
-    expect(screen.getByText("✔ approved by SENTINEL")).toBeTruthy();
+    expect(screen.getByText("✔ approved by GUARDIAN")).toBeTruthy();
     expect(screen.getByText("Day 1")).toBeTruthy();
     expect(screen.getByText("Day 3")).toBeTruthy();
     expect(screen.getByText("✖ short 200000 dark")).toBeTruthy();
@@ -73,7 +73,7 @@ describe("VillagePage", () => {
     expect(screen.getByText("day 3, 0 h")).toBeTruthy();
     expect(screen.getByText(/War days: official API/)).toBeTruthy();
     expect(screen.getByText("Laboratory is idle now.")).toBeTruthy();
-    expect(screen.getByText("BUILDER")).toBeTruthy();
+    expect(screen.getByText("PLANNER")).toBeTruthy();
     expect(screen.getByText(/line 7/)).toBeTruthy();
     fireEvent.click(screen.getByText("← Back to the war room"));
     expect(exit).toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe("VillagePage", () => {
     type(/^Hours/, 5);
     fireEvent.click(screen.getByText("Plan and verify"));
     await act(() => tick(10));
-    expect(screen.getByText("✖ rejected by SENTINEL")).toBeTruthy();
+    expect(screen.getByText("✖ rejected by GUARDIAN")).toBeTruthy();
     mockFetch({ "/api/session": me, "/api/village/plan": { status: 503, body: { detail: "COC_API_TOKEN is not set" } } });
     fireEvent.click(await screen.findByText("Plan and verify"));
     await act(() => tick(10));

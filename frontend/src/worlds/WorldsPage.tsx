@@ -4,7 +4,7 @@
  * Every change is an action through the API (POST /api/worlds/{id}/actions). Before a building is placed the backend
  * explains it (POST /explain): verdict, each agent's opinion, confidence and better tiles; the rationale is written to the
  * Proof Ledger before the action runs. Attacks: POST /api/worlds/{player}/attack/{opponent} - candidates, the agents'
- * debate, SENTINEL's check, the simulation and predicted vs simulated destruction.
+ * debate, GUARDIAN's check, the simulation and predicted vs simulated destruction.
  * All numbers are the Proofstrike game model (original rules and stats), not the real game's.
  */
 import { useCallback, useEffect, useState } from "react";
@@ -255,7 +255,7 @@ function AttackReport({ r, onClose }: { r: AttackResult; onClose: () => void }) 
           <tbody>{r.candidates.map((c) => <tr key={c.rank} className={c.rank === 1 ? "pick" : ""}><td>{c.rank}</td><td>{c.style}</td><td>{c.side}</td><td>{c.side_cover}</td><td>{c.predicted_pct}%</td></tr>)}</tbody></table>
       )}
       <ol className="pl-debate">{r.debate.map((m, i) => <li key={i}><b>{agentName(m.from)} → {m.to === "all" ? "all" : agentName(m.to)}</b> <em>{m.kind}</em> {m.text}</li>)}</ol>
-      {r.verification && <p><b>SENTINEL:</b> {r.verification.result}: {r.verification.reason}</p>}
+      {r.verification && <p><b>GUARDIAN:</b> {r.verification.result}: {r.verification.reason}</p>}
       {r.simulation && (
         <p><b>Simulation:</b> {r.simulation.stars}★ {r.simulation.pct}% in {r.simulation.time_s} s.
           {r.outcome && <> Predicted {r.outcome.predicted_pct}%, error {r.outcome.abs_error} points; the estimator now has {r.outcome.model_after.n} outcomes (mean error {r.outcome.model_after.mae ?? "-"}).</>}

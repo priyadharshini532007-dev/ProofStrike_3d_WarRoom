@@ -1,27 +1,33 @@
 """
-agents/economy.py - the Upgrade & Economy agent (REQ-X2-002, REQ-X2-003) and SENTINEL's check of its schedule.
+agents/economy.py - the Upgrade & Economy agent (REQ-X2-002, REQ-X2-003) and GUARDIAN's check of its schedule.
 
 In:   the player's village state, all player-confirmed or from the official API:
       builders (hours until each is free), the Laboratory (hours until free), resources on hand, war windows when the
       heroes must be home (typed, or the current war's battle day from the official API), and the upgrades the player
-      wants (name, kind building / hero / lab, duration in hours as shown in the game, priority, optional cost).
-Out:  a schedule (who does what, when), the hard checks SENTINEL re-ran on it, what a naive "priority order, ignore
+      wants (name, kind building / hero / lab, duration in hours as shown in the game, priority, optional cost,
+      optional prerequisites among the queued upgrades, optional "needed by" hour), and optional storage caps.
+Out:  a schedule (who does what, when), the hard checks GUARDIAN re-ran on it, what a naive "priority order, ignore
       war" plan would have done instead, and the plan's numbers (idle builder hours, finish time, shortfalls).
 
 Hard rules (never broken; an item is moved, not dropped):
   1. one upgrade per builder at a time; one Laboratory research at a time
   2. nothing starts before its builder / the Laboratory is free
   3. a hero is never under upgrade during a war window (it is moved to start after the window)
+  4. an upgrade starts only after the upgrades it requires have finished
+Infeasible upgrades (unknown or circular prerequisite, or a cost above the storage cap) are listed with the reason and
+left out; nothing is silently dropped. A "needed by" hour that cannot be met is reported as late.
 Soft rules (relaxed in this fixed order when they conflict, and each relaxation is explained):
   a. higher priority first   b. shorter first within a priority   c. earliest possible start
 Costs: checked against the resources on hand only. There is no income model, so a shortfall is reported, not guessed.
 Durations, costs and levels come from the player or the official API, never from the model: nothing is invented.
-Scheduling is a deterministic greedy list scheduler with gap filling (no solver dependency); the naive baseline shows
-what it avoids.
+Scheduling is a deterministic list scheduler with gap filling. For up to EXACT_LIMIT upgrades every order that keeps
+the prerequisites is tried and the best kept (earliest finish of higher priorities first, then overall finish); longer
+queues use the priority order. No solver dependency; the naive baseline shows what it avoids.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import permutations
 
 KINDS = ("building", "hero", "lab")
 RES = ("gold", "elixir", "dark")
@@ -35,6 +41,8 @@ class Item:
     hours: float
     priority: int = 3
     cost: dict | None = None          # {"res": "gold" | "elixir" | "dark", "amount": n}
+    requires: tuple[str, ...] = ()    # names of other queued upgrades that must finish first
+    due_h: float | None = None        # the player needs it finished by this hour
 
 
 @dataclass
@@ -44,6 +52,7 @@ class Village:
     resources: dict = field(default_factory=dict)
     wars: list[dict] = field(default_factory=list)   # [{"label", "start_h", "end_h"}] heroes must be home
     items: list[Item] = field(default_factory=list)
+    caps: dict = field(default_factory=dict)          # storage capacity per resource, when the player gives it
 
 
 def _overlaps(a0: float, a1: float, b0: float, b1: float) -> bool:
@@ -74,28 +83,103 @@ def _earliest(free: float, jobs: list[tuple[float, float]], hours: float, wars: 
     raise AssertionError("unreachable: the end of the last job always fits")  # pragma: no cover
 
 
-def schedule(v: Village, *, respect_wars: bool = True) -> list[dict]:
-    """Greedy list scheduling with gap filling. Each item, in priority order, goes to the builder (or the Laboratory)
-    where it can start earliest, in any gap, without breaking a hard rule; a hero that would be down during a war
-    window is moved to the first moment after it."""
+EXACT_LIMIT = 6          # 6! = 720 orders: tried in full; longer queues use the priority order
+
+
+def feasibility(v: Village) -> tuple[list[Item], list[dict]]:
+    """Split the queue into what can be scheduled and what cannot, with the reason."""
+    names = {i.name for i in v.items}
+    bad: dict[str, str] = {}
+    for it in v.items:
+        unknown = [r for r in it.requires if r not in names]
+        cap = v.caps.get(it.cost["res"]) if it.cost else None
+        if unknown:
+            bad[it.id] = f"requires {', '.join(unknown)}, which is not in the queue"
+        elif cap is not None and it.cost["amount"] > cap:
+            bad[it.id] = f"costs {it.cost['amount']:g} {it.cost['res']}, more than the storage cap of {cap:g}"
+    done: set[str] = set()
+    ok: list[Item] = []
+    rest = [i for i in v.items if i.id not in bad]
+    while rest:
+        ready = [i for i in rest if all(r in done for r in i.requires)]
+        if not ready:
+            break
+        ok += ready
+        done |= {i.name for i in ready}
+        rest = [i for i in rest if i not in ready]
+    for it in rest:
+        bad[it.id] = f"requires {', '.join(r for r in it.requires if r not in done)}, which cannot be scheduled (blocked or circular)"
+    return ok, [{"id": i.id, "name": i.name, "reason": bad[i.id]} for i in v.items if i.id in bad]
+
+
+def _place(v: Village, sequence: list[Item], respect_wars: bool) -> list[dict]:
+    """Place the items in this order: each on the builder (or the Laboratory) where it can start earliest, in any gap,
+    after its prerequisites, without breaking a hard rule."""
     pools = {f"builder {b + 1}": (free, []) for b, free in enumerate(v.builders)}
     pools["lab"] = (v.lab, [])
+    ends: dict[str, float] = {}
     out = []
-    for it in order(v.items):
+    for it in sequence:
         names = ["lab"] if it.kind == "lab" else [n for n in pools if n != "lab"]
         wars = v.wars if respect_wars and it.kind == "hero" else []
-        start, worker = min((_earliest(pools[n][0], pools[n][1], it.hours, wars), n) for n in names)
+        floor = max((ends[r] for r in it.requires if r in ends), default=0.0)
+        start, worker = min((_earliest(max(pools[n][0], floor), pools[n][1], it.hours, wars), n) for n in names)
         why = []
         if wars:
-            plain = min(_earliest(pools[n][0], pools[n][1], it.hours, []) for n in names)
+            plain = min(_earliest(max(pools[n][0], floor), pools[n][1], it.hours, []) for n in names)
             if start > plain:
                 clash = _war_clash(plain, it.hours, v.wars)
                 why.append(f"moved from {plain:g} h to {start:g} h so the hero is home for {clash['label']}")
+        if it.requires:
+            why.append(f"after {', '.join(it.requires)}, which it requires")
+        why.append(f"priority {it.priority}")
         pools[worker][1].append((start, start + it.hours))
+        ends[it.name] = start + it.hours
         out.append({"id": it.id, "name": it.name, "kind": it.kind, "worker": worker, "start_h": round(start, 2),
                     "end_h": round(start + it.hours, 2), "hours": it.hours, "priority": it.priority,
-                    "cost": it.cost, "why": why})
+                    "cost": it.cost, "requires": list(it.requires), "due_h": it.due_h, "why": why})
     return sorted(out, key=lambda r: (r["start_h"], r["worker"]))
+
+
+def _in_order(items) -> bool:
+    queued, seen = {i.name for i in items}, set()
+    for it in items:
+        if any(r in queued and r not in seen for r in it.requires):
+            return False
+        seen.add(it.name)
+    return True
+
+
+def _priority_order(items: list[Item]) -> list[Item]:
+    """Priority order that never puts an item before what it requires."""
+    left, out = order(items), []
+    names = {i.name for i in items}
+    while left:
+        done = {i.name for i in out}
+        nxt = next((i for i in left if all(r in done or r not in names for r in i.requires)), left[0])
+        out.append(nxt)
+        left.remove(nxt)
+    return out
+
+
+def _score(plan: list[dict]) -> tuple:
+    """Lower is better: missed deadlines, then total finish time of priority 5, 4, ... 1, then the last finish."""
+    late = sum(1 for r in plan if r["due_h"] is not None and r["end_h"] > r["due_h"])
+    by_priority = tuple(round(sum(r["end_h"] for r in plan if r["priority"] == p), 2) for p in (5, 4, 3, 2, 1))
+    return (late, *by_priority, max((r["end_h"] for r in plan), default=0.0))
+
+
+def schedule(v: Village, *, respect_wars: bool = True) -> list[dict]:
+    """The feasible part of the queue, scheduled. Short queues: every valid order is tried and the best kept."""
+    items, _ = feasibility(v)
+    best = _place(v, _priority_order(items), respect_wars)
+    if respect_wars and 1 < len(items) <= EXACT_LIMIT:
+        for seq in permutations(_priority_order(items)):
+            if _in_order(seq):
+                plan = _place(v, list(seq), respect_wars)
+                if _score(plan) < _score(best):
+                    best = plan
+    return best
 
 
 def afford(plan: list[dict], resources: dict) -> list[dict]:
@@ -137,16 +221,16 @@ def metrics(v: Village, plan: list[dict]) -> dict:
 
 
 def verify(v: Village, plan: list[dict]) -> dict:
-    """SENTINEL's independent re-check of the hard rules on the finished schedule (it does not trust the scheduler)."""
+    """GUARDIAN's independent re-check of the hard rules on the finished schedule (it does not trust the scheduler)."""
     checks = []
 
     def check(name: str, ok: bool, detail: str):
         checks.append({"rule": name, "ok": ok, "detail": detail})
 
     ids = [r["id"] for r in plan]
-    want = [i.id for i in v.items]
+    want = [i.id for i in feasibility(v)[0]]
     check("every upgrade scheduled once", sorted(ids) == sorted(want),
-          "all requested upgrades appear exactly once" if sorted(ids) == sorted(want) else f"scheduled {ids}, requested {want}")
+          "every upgrade that can be scheduled appears exactly once" if sorted(ids) == sorted(want) else f"scheduled {ids}, requested {want}")
     by_id = {i.id: i for i in v.items}
     durations_ok = all(abs(r["end_h"] - r["start_h"] - by_id[r["id"]].hours) < 0.011 for r in plan if r["id"] in by_id)
     check("durations unchanged", durations_ok, "each upgrade keeps the duration the player gave")
@@ -165,6 +249,10 @@ def verify(v: Village, plan: list[dict]) -> dict:
             for w in v.wars if _overlaps(r["start_h"], r["end_h"], w["start_h"], w["end_h"])]
     check("heroes home for every war window", not down, "; ".join(down) or
           (f"no hero upgrade overlaps {len(v.wars)} war window(s)" if v.wars else "no war window given"))
+    ends = {r["name"]: r["end_h"] for r in plan}
+    early = [f"{r['name']} starts before {n} has finished" for r in plan for n in by_id[r["id"]].requires
+             if r["id"] in by_id and ends.get(n, float("inf")) > r["start_h"] + 1e-9]
+    check("prerequisites finished first", not early, "; ".join(early) or "every upgrade waits for what it requires")
     ok = all(c["ok"] for c in checks)
     return {"result": "approved" if ok else "rejected", "checks": checks}
 
@@ -195,7 +283,7 @@ def alerts(v: Village) -> list[str]:
 
 
 def plan_village(v: Village) -> dict:
-    """The agent: propose (schedule), check (SENTINEL), compare with the naive plan, report numbers."""
+    """The agent: propose (schedule), check (GUARDIAN), compare with the naive plan, report numbers."""
     for it in v.items:
         if it.kind not in KINDS or it.hours <= 0:
             raise ValueError(f"{it.name}: kind must be one of {KINDS} and hours > 0")
@@ -208,7 +296,12 @@ def plan_village(v: Village) -> dict:
     check = verify(v, plan)
     m, nm = metrics(v, plan), metrics(v, naive)
     moved = [r for r in plan if r["why"]]
+    _, infeasible = feasibility(v)
+    late = [{"id": r["id"], "name": r["name"], "due_h": r["due_h"], "end_h": r["end_h"]}
+            for r in plan if r["due_h"] is not None and r["end_h"] > r["due_h"]]
     notes = alerts(v)
+    notes += [f"Cannot be scheduled: {x['name']} ({x['reason']})." for x in infeasible]
+    notes += [f"Late: {x['name']} finishes at {x['end_h']:g} h, needed by {x['due_h']:g} h." for x in late]
     messages = [
         *({"from": "economy", "to": "reviewer", "kind": "observation", "text": a} for a in notes),
         {"from": "economy", "to": "reviewer", "kind": "proposal",
@@ -219,7 +312,9 @@ def plan_village(v: Village) -> dict:
          "text": f"Schedule {check['result']}: " + "; ".join(c["detail"] for c in check["checks"] if not c["ok"])
                  if check["result"] != "approved" else "Schedule approved: every hard rule holds."},
     ]
-    return {"plan": plan, "alerts": notes, "verification": check, "metrics": m,
+    exact = 1 < len(v.items) <= EXACT_LIMIT
+    return {"plan": plan, "infeasible": infeasible, "late": late, "feasible": not infeasible and not late,
+            "method": "every valid order tried" if exact else "priority order with gap filling", "alerts": notes, "verification": check, "metrics": m,
             "baseline": {"name": "naive: priority order, ignores war windows", "metrics": nm,
                          "hero_war_conflicts": nm["hero_war_conflicts"]},
             "messages": messages,

@@ -14,7 +14,7 @@ import { labLevel, researchCost, useGame } from "./store";
 import { pressable } from "../ui/a11y";
 
 const AGENT_NAME: Record<string, string> = {
-  scout: "ARCHER", tactician: "GRAND WARDEN", critic: "GUARDIAN", reviewer: "SENTINEL", ledger: "MINER",
+  scout: "ARCHER", trapper: "MINER", tactician: "GRAND WARDEN", timing: "CLOCKTOWER", critic: "HEADHUNTER", reviewer: "GUARDIAN", ledger: "SCRIBE",
   system: "Battle", defense: "Defence", attack: "Attack",
 };
 const SHOP_TABS: { cat: Category[]; label: string }[] = [
@@ -26,7 +26,7 @@ const SHOP_TABS: { cat: Category[]; label: string }[] = [
 const fmt = (n: number) => Math.floor(n).toLocaleString("en-US");
 const OPPONENTS = [
   ...LAYOUTS.map((l, i) => ({ id: l.id, name: l.name, tag: `Your screenshot ${i + 1}`, d: `Same wall lines and building positions as ${l.source}; Proofstrike buildings chosen by role. Command Hall ${l.hall}.` })),
-  { id: "ai", name: "Rival AI base", tag: "Built live", d: "The five agents design a fresh base in front of you: ARCHER reads the space, GRAND WARDEN places, GUARDIAN checks every side." },
+  { id: "ai", name: "Rival AI base", tag: "Built live", d: "The agents design a fresh base in front of you: ARCHER reads the space, GRAND WARDEN places, HEADHUNTER checks every side." },
 ];
 
 export default function GameHud({ onExit }: { onExit: () => void }) {
@@ -64,7 +64,7 @@ export default function GameHud({ onExit }: { onExit: () => void }) {
       {!battle && !planning && viewing === "player" && <Selected />}
       {!battle && !planning && viewing === "rival" && <OpponentPanel />}
       {battle && <BattleHud />}
-      {planning && <div className="ghud-hint">GUARDIAN is simulating candidate attacks on your base with the battle engine…</div>}
+      {planning && <div className="ghud-hint">HEADHUNTER is simulating candidate attacks on your base with the battle engine…</div>}
       <AgentLog />
       <LastResult />
       {placing && (

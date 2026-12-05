@@ -10,7 +10,8 @@
  */
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef } from "react";
-import type { AgentKey, FactDetection } from "../events/types";
+import { AGENTS, type AgentKey, type FactDetection } from "../events/types";
+import { CritiqueView, TimelineView, TrapsView } from "./StrategyPanel";
 import { agentName, claimText } from "../state/narrate";
 import { claimShown, visibleClaims, type WarRoomState } from "../state/warroom";
 import { AGENT_COLOR, VERDICT_COLOR } from "../three/colors";
@@ -39,8 +40,10 @@ export function AgentHolo({ agent, state, imgUrl, revisiting, onClose }: { agent
           <p className="role">{ROLES[agent].short}</p>
           <div className="holo-body">
             {agent === "scout" && <ScoutView state={state} imgUrl={imgUrl} />}
+            {agent === "trapper" && <TrapsView traps={state.traps} />}
             {agent === "tactician" && <TacticianView state={state} />}
-            {agent === "critic" && <CriticView state={state} />}
+            {agent === "timing" && <TimelineView timeline={state.timeline} />}
+            {agent === "critic" && <><CritiqueView critique={state.critique} /><CriticView state={state} /></>}
             {agent === "reviewer" && <ReviewerView state={state} />}
             {agent === "ledger" && <LedgerView state={state} />}
           </div>
@@ -223,12 +226,12 @@ function LedgerView({ state }: { state: WarRoomState }) {
 
 /* ------------------------------------------------------------------ agent cards (analysis page) */
 
-const ALL: AgentKey[] = ["scout", "tactician", "critic", "reviewer", "ledger"];
+
 
 /** One card per agent, in the order the backend actually activated them (then the ones not reached yet). Status and
  * stage come from the reducer; the card also says what the agent does. Click a card to see that agent's work. */
 export function AgentCards({ state, active, onPick }: { state: WarRoomState; active: AgentKey | null; onPick: (a: AgentKey) => void }) {
-  const order = [...state.visited, ...ALL.filter((a) => !state.visited.includes(a))];
+  const order = [...state.visited, ...AGENTS.filter((a) => !state.visited.includes(a))];
   return (
     <nav className="agentcards">
       {order.map((a, i) => {

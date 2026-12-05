@@ -17,7 +17,7 @@ from pathlib import Path
 
 from agents import verifier as VER
 from agents.llm import LLM, LLMUnavailable, parse_json
-from core.gate import Gate, plan_hash
+from core.gate import Gate, confidence_of, plan_hash, status_of
 from core.schemas import Claim, Verdict
 
 PROMPT = (Path(__file__).resolve().parent / "prompts" / "reviewer.txt").read_text(encoding="utf-8")
@@ -51,8 +51,8 @@ def word(v: Verdict, llm: LLM | None) -> str:
         return template_wording(v)
 
 
-def _verdict_payload(v: Verdict) -> dict:
-    p = {"claim_id": v.claim, "result": v.result, "template_expr": v.template_expr, "recomputed": v.recomputed,
+def _verdict_payload(v: Verdict, facts: dict) -> dict:
+    p = {"claim_id": v.claim, "result": v.result, "status": status_of(v), "confidence": confidence_of(v, facts), "template_expr": v.template_expr, "recomputed": v.recomputed,
          "code_check": v.code_check, "reason": v.reason, "checked_facts": v.checked_facts}
     if v.verifier_vote:
         p["verifier_vote"] = v.verifier_vote
@@ -77,12 +77,12 @@ def run_reviewer(bus, run_id: str, claims: list[Claim], facts: dict, gate: Gate,
                 notes.append(model)
         v = gate.judge(c, vote, provider)
         verdicts[c.id] = v
-        bus.emit(run_id, "gate.verdict", "reviewer", _verdict_payload(v), record=("verdict", v, v.id))
+        bus.emit(run_id, "gate.verdict", "reviewer", _verdict_payload(v, facts), record=("verdict", v, v.id))
         bus.emit(run_id, "agent.progress", "reviewer", {"agent": "reviewer", "stage": "verdicts",
                                                         "fraction": round((i + 1) / max(1, len(claims)), 3)})
     issues = gate.check_plan(claims, verdicts)
     for v in gate.apply_plan_issues(issues, verdicts):
-        bus.emit(run_id, "gate.verdict", "reviewer", _verdict_payload(v), record=("verdict", v, v.id))
+        bus.emit(run_id, "gate.verdict", "reviewer", _verdict_payload(v, facts), record=("verdict", v, v.id))
     wording = {cid: word(v, llm if wording_llm else None) for cid, v in verdicts.items()}
     counts = {r: sum(1 for v in verdicts.values() if v.result == r) for r in ("accepted", "struck", "disputed")}
     ph = plan_hash(verdicts)

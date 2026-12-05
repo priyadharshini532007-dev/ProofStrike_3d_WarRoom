@@ -73,7 +73,7 @@ export function PipelinePanel({ state, live }: { state: WarRoomState; live: bool
               </table>
             </>
           ) : <p className="hint">{state.stages[5]?.detail ?? "No candidates yet."}</p>}
-          {state.decision && <p className={state.decision.result === "approved" ? "good" : "bad"}>SENTINEL {state.decision.result}: {state.decision.style} from the {state.decision.side}. {state.decision.reason}
+          {state.decision && <p className={state.decision.result === "approved" ? "good" : "bad"}>GUARDIAN {state.decision.result}: {state.decision.style} from the {state.decision.side}. {state.decision.reason}
             {" "}({state.decision.checks.housing}/{state.decision.checks.housing_limit} army space, {state.decision.checks.spell_space}/{state.decision.checks.spell_limit} spell space)</p>}
           {state.simulation && <p>Simulated: <b>{state.simulation.stars}★ {state.simulation.pct}%</b> in {state.simulation.time_s} s.</p>}
           {state.outcomes.map((o) => (

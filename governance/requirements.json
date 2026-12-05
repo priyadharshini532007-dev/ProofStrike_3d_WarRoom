@@ -3104,6 +3104,109 @@
         "frontend/src/game/sim.test.ts"
       ],
       "note": "Lines come from planBase / planAttack in frontend/src/game/sim.ts (planAttack really simulates candidates)."
+    },
+    {
+      "id": "REQ-UP-001",
+      "area": "agents",
+      "title": "Seven agents with their own modules, events, UI and tests",
+      "source": "master engineering upgrade brief, 2026-12-05",
+      "stage": "UP",
+      "priority": "P1",
+      "deps": [],
+      "status": "verified",
+      "backend": "agents/loop.py",
+      "frontend": "frontend/src/ui/AgentHolo.tsx",
+      "contract": "contracts/events.schema.json",
+      "test": "tests_py/test_seven_agents.py",
+      "evidence": [
+        "tests_py/test_seven_agents.py",
+        "docs/ARCHITECTURE.md"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-UP-002",
+      "area": "agents",
+      "title": "Four public verdict states with confidence and evidence checks",
+      "source": "master engineering upgrade brief, 2026-12-05",
+      "stage": "UP",
+      "priority": "P1",
+      "deps": [],
+      "status": "verified",
+      "backend": "core/gate.py",
+      "frontend": "frontend/src/ui/StrategyPanel.tsx",
+      "contract": "contracts/events.schema.json",
+      "test": "tests_py/test_seven_agents.py",
+      "evidence": [
+        "tests_py/test_seven_agents.py"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-UP-003",
+      "area": "build",
+      "title": "Build Mode: prerequisites, deadlines, storage caps, infeasibility",
+      "source": "master engineering upgrade brief, 2026-12-05",
+      "stage": "UP",
+      "priority": "P2",
+      "deps": [],
+      "status": "verified",
+      "backend": "agents/economy.py",
+      "frontend": "frontend/src/ui/VillagePage.tsx",
+      "contract": "-",
+      "test": "tests_py/test_village_callouts.py",
+      "evidence": [
+        "tests_py/test_village_callouts.py"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-UP-004",
+      "area": "build",
+      "title": "Constraint solver (OR-Tools CP-SAT) for Build Mode",
+      "source": "master engineering upgrade brief, 2026-12-05",
+      "stage": "UP",
+      "priority": "P3",
+      "deps": [],
+      "status": "not_started",
+      "backend": "-",
+      "frontend": "-",
+      "contract": "-",
+      "test": "-",
+      "evidence": [],
+      "note": "ortools not installed; not added without approval. Deterministic search instead."
+    },
+    {
+      "id": "REQ-UP-005",
+      "area": "security",
+      "title": "Authentication and per-owner read isolation",
+      "source": "master engineering upgrade brief, 2026-12-05",
+      "stage": "UP",
+      "priority": "P2",
+      "deps": [],
+      "status": "not_started",
+      "backend": "-",
+      "frontend": "-",
+      "contract": "-",
+      "test": "-",
+      "evidence": [],
+      "note": "See docs/SECURITY_AUDIT.md findings 1 and 2."
+    },
+    {
+      "id": "REQ-UP-006",
+      "area": "test",
+      "title": "Browser end-to-end test suite",
+      "source": "master engineering upgrade brief, 2026-12-05",
+      "stage": "UP",
+      "priority": "P2",
+      "deps": [],
+      "status": "not_started",
+      "backend": "-",
+      "frontend": "-",
+      "contract": "-",
+      "test": "-",
+      "evidence": [],
+      "note": "Playwright browser download not approved."
     }
   ],
   "priority_meaning": {

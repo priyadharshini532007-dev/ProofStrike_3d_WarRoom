@@ -2,8 +2,9 @@
  * frontend/src/events/types.ts - TypeScript view of contracts/events.schema.json (the contract is the source of truth;
  * src/events/schema.ts validates every envelope against it at runtime).
  */
-export type AgentKey = "scout" | "tactician" | "critic" | "reviewer" | "ledger";
-export const AGENTS: AgentKey[] = ["scout", "tactician", "critic", "reviewer", "ledger"];
+export type AgentKey = "scout" | "trapper" | "tactician" | "timing" | "critic" | "reviewer" | "ledger";
+/** The seven agents in pipeline order. Keys are stable; display names live in state/narrate.ts. */
+export const AGENTS: AgentKey[] = ["scout", "trapper", "tactician", "timing", "critic", "reviewer", "ledger"];
 export type Tile = [number, number];
 
 export type EventType =
@@ -12,7 +13,7 @@ export type EventType =
   | "gate.verdict" | "plan.reviewed" | "ledger.appended" | "receipt.ready" | "ledger.verify" | "agent.done"
   | "run.error" | "run.finished" | "human.approval"
   | "pipeline.stage" | "agent.message" | "agent.tool" | "scout.tracks" | "strategy.candidates" | "strategy.decision"
-  | "simulation.result" | "outcome.recorded";
+  | "simulation.result" | "outcome.recorded" | "trap.zones" | "timing.plan" | "strategy.critique";
 
 export type Who = AgentKey | "system" | "user";
 export interface StagePayload { stage: number; name: string; status: "done" | "skipped" | "failed"; detail: string; agent?: Who; data?: Record<string, unknown> }
@@ -24,6 +25,15 @@ export interface CandidatesPayload { note: string; mapping: { hall: number; mapp
 export interface DecisionPayload { style: string; side: string; predicted_pct: number; result: "approved" | "rejected"; reason: string; checks: Record<string, number> }
 export interface SimulationPayload { style: string; side: string; stars: number; pct: number; time_s: number; note: string }
 export interface OutcomePayload { source: "simulation" | "reported"; predicted_pct: number; actual_pct: number; actual_stars?: number | null; abs_error: number; model: any; note?: string }
+
+export interface TrapZone { id: string; tile: Tile; score: number; level: "high" | "medium" | "low"; status: "inferred"; evidence: string[]; reasons: string[] }
+export interface TrapsPayload { zones: TrapZone[]; evidence_level: "heuristic" | "insufficient"; method: string; note: string }
+export interface TimelineEvent { id: string; at: number; phase: string; text: string; unit?: string | null; depends_on: string[] }
+export interface Timeline { phases: { phase: string; label: string; start_s: number; end_s: number; events: string[] }[]; events: TimelineEvent[]; duration_s: number; note: string }
+export interface Blueprint { entry_side: string; style: string; funnel: { unit: string; per_flank: number } | null; objectives: { fact: string; cls: string; tile: Tile }[]; spells: string[]; tradeoff: string }
+export interface TimingPayload extends Timeline { revision: number; blueprint: Blueprint }
+export interface Risk { id: string; kind: string; severity: "high" | "medium" | "low"; reason: string; recommendation: string; evidence: string[] }
+export interface CritiquePayload { style: string; side: string; action: "keep" | "revised"; risks: Risk[] }
 
 export interface Envelope<P = any> {
   v: 1;
@@ -52,7 +62,7 @@ export interface ObjectionPayload {
   defenses?: string[]; exposure_tiles?: number; rule_id?: string;
 }
 export interface VotePayload { claim_id: string; vote: "supported" | "not_supported" | "cant_tell"; provider: string; model: string }
-export interface VerdictPayload {
+export interface VerdictPayload { status?: "VERIFIED" | "REJECTED" | "NEEDS_REVIEW" | "INSUFFICIENT_EVIDENCE"; confidence?: number | null;
   claim_id: string; result: "accepted" | "struck" | "disputed"; template_expr: string; recomputed: string | null;
   code_check: "agree" | "disagree" | "not_checkable" | "contested" | "stale"; reason: string; checked_facts: string[];
   verifier_vote?: VotePayload["vote"];

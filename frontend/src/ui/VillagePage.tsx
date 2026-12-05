@@ -1,7 +1,7 @@
 /*
  * frontend/src/ui/VillagePage.tsx - #/village: village time (REQ-X2-002, REQ-X2-004).
  * The player enters what the game shows (builders' and the Laboratory's timers, resources, the upgrades they want with
- * the durations the game lists) and optionally a clan tag; the Upgrade & Economy agent plans it, SENTINEL re-checks
+ * the durations the game lists) and optionally a clan tag; the Upgrade & Economy agent plans it, GUARDIAN re-checks
  * every hard rule, and the plan is sealed in the Proof Ledger. Hero levels can be loaded from the official API.
  * Nothing here is estimated: an empty duration is refused, a missing value is never filled in.
  */
@@ -10,9 +10,9 @@ import { api, type UpgradeIn, type VillagePlan, type WarWindow } from "../api";
 import { useSession } from "../state/session";
 import { ProfileChip } from "./ProfileChip";
 
-type Row = UpgradeIn & { key: number; costRes: "" | "gold" | "elixir" | "dark"; costAmount: number };
+type Row = UpgradeIn & { key: number; costRes: "" | "gold" | "elixir" | "dark"; costAmount: number; after: string; by: number };
 let nextKey = 1;
-const row = (p: Partial<Row> = {}): Row => ({ key: nextKey++, name: "", kind: "building", hours: 0, priority: 3, costRes: "", costAmount: 0, ...p });
+const row = (p: Partial<Row> = {}): Row => ({ key: nextKey++, name: "", kind: "building", hours: 0, priority: 3, costRes: "", costAmount: 0, after: "", by: 0, ...p });
 const fmtH = (h: number) => (h >= 24 ? `day ${Math.floor(h / 24) + 1}, ${(h % 24).toFixed(1).replace(/\.0$/, "")} h` : `${h.toFixed(1).replace(/\.0$/, "")} h`);
 
 export default function VillagePage({ onExit }: { onExit: () => void }) {
@@ -21,6 +21,7 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
   const [builders, setBuilders] = useState<number[]>([0, 0]);
   const [lab, setLab] = useState(0);
   const [res, setRes] = useState({ gold: 0, elixir: 0, dark: 0 });
+  const [caps, setCaps] = useState({ gold: 0, elixir: 0, dark: 0 });
   const [wars, setWars] = useState<WarWindow[]>([]);
   const [clan, setClan] = useState("");
   const [tag, setTag] = useState("");
@@ -55,8 +56,10 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
     try {
       setOut(await api.villagePlan({
         builders, lab_h: lab, resources: res, wars, clan_tag: clan.trim() || null,
+        caps: Object.fromEntries(Object.entries(caps).filter(([, n]) => n > 0)),
         upgrades: rows.map((r) => ({ name: r.name.trim(), kind: r.kind, hours: r.hours, priority: r.priority,
-          cost: r.costRes ? { res: r.costRes, amount: r.costAmount } : null })),
+          cost: r.costRes ? { res: r.costRes, amount: r.costAmount } : null,
+          requires: r.after.split(";").map((x) => x.trim()).filter(Boolean), due_h: r.by > 0 ? r.by : null })),
       }));
     } catch (e) {
       setErr((e as Error).message);
@@ -75,7 +78,7 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
         <ProfileChip />
       </header>
       <p className="hint">Enter what the game shows. The Upgrade &amp; Economy agent plans builders, Laboratory and heroes so no hero is
-        down on a war day; SENTINEL re-checks every rule; the plan is sealed in the Proof Ledger. Durations and timers are yours or the
+        down on a war day; GUARDIAN re-checks every rule; the plan is sealed in the Proof Ledger. Durations and timers are yours or the
         official API's: nothing is estimated.</p>
       {err && <div className="banner bad" role="alert">{err}</div>}
 
@@ -93,6 +96,12 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
           <legend>Resources on hand</legend>
           {(["gold", "elixir", "dark"] as const).map((k) => (
             <label key={k}>{k} <input type="number" min={0} value={res[k]} onChange={(e) => setRes({ ...res, [k]: +e.target.value })} /></label>
+          ))}
+        </fieldset>
+        <fieldset>
+          <legend>Storage capacity (optional; 0 = not given)</legend>
+          {(["gold", "elixir", "dark"] as const).map((k) => (
+            <label key={k}>{k} cap <input type="number" min={0} value={caps[k]} onChange={(e) => setCaps({ ...caps, [k]: +e.target.value })} /></label>
           ))}
         </fieldset>
         <fieldset>
@@ -125,6 +134,8 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
               <label>Cost in <select value={r.costRes} onChange={(e) => setRow(r.key, { costRes: e.target.value as Row["costRes"] })}>
                 <option value="">not given</option><option value="gold">gold</option><option value="elixir">elixir</option><option value="dark">dark elixir</option></select></label>
               {r.costRes && <label>Amount <input type="number" min={0} value={r.costAmount} onChange={(e) => setRow(r.key, { costAmount: +e.target.value })} /></label>}
+              <label>Requires (names, ; between) <input value={r.after} onChange={(e) => setRow(r.key, { after: e.target.value })} /></label>
+              <label>Needed by (h, 0 = no deadline) <input type="number" min={0} value={r.by} onChange={(e) => setRow(r.key, { by: +e.target.value })} /></label>
               <button type="button" onClick={() => setRows(rows.filter((x) => x.key !== r.key))} disabled={rows.length === 1} aria-label={`Remove upgrade ${i + 1}`}>Remove</button>
             </div>
           ))}
@@ -137,8 +148,10 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
 
       {out && (
         <section className="panel vout" aria-label="Upgrade plan">
-          <h3>Plan <span className={`st st-${out.verification.result === "approved" ? "accepted" : "struck"}`}>{out.verification.result === "approved" ? "✔ approved by SENTINEL" : "✖ rejected by SENTINEL"}</span></h3>
+          <h3>Plan <span className={`st st-${out.verification.result === "approved" ? "accepted" : "struck"}`}>{out.verification.result === "approved" ? "✔ approved by GUARDIAN" : "✖ rejected by GUARDIAN"}</span></h3>
           {out.alerts.length > 0 && <ul className="valerts">{out.alerts.map((a) => <li key={a}>{a}</li>)}</ul>}
+          {out.infeasible && out.infeasible.length > 0 && <p className="banner bad" role="alert">✖ {out.infeasible.length} upgrade(s) cannot be scheduled: the reasons are listed above.</p>}
+          {out.method && <p className="hint">Method: {out.method}.</p>}
           {out.war_source && <p className="hint">War days: {out.war_source}.</p>}
           {days.map((d) => (
             <table key={d} className="factstable">
@@ -156,7 +169,7 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
               </tbody>
             </table>
           ))}
-          <h4>SENTINEL's checks</h4>
+          <h4>GUARDIAN's checks</h4>
           <ul>{out.verification.checks.map((c) => <li key={c.rule}>{c.ok ? "✔" : "✖"} <b>{c.rule}</b>: {c.detail}</li>)}</ul>
           <h4>Against a naive plan ({out.baseline.name})</h4>
           <table className="factstable">
@@ -168,7 +181,7 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
             </tbody>
           </table>
           <h4>Agent messages</h4>
-          <ol className="vmsgs">{out.messages.map((m, i) => <li key={i}><b>{m.from === "economy" ? "BUILDER" : "SENTINEL"}</b> ({m.kind}): {m.text}</li>)}</ol>
+          <ol className="vmsgs">{out.messages.map((m, i) => <li key={i}><b>{m.from === "economy" ? "PLANNER" : "GUARDIAN"}</b> ({m.kind}): {m.text}</li>)}</ol>
           <p className="hint">Sealed in the Proof Ledger: line {out.ledger_seq}, <span className="mono">{out.ledger_hash.slice(0, 16)}…</span> · {out.note}</p>
         </section>
       )}

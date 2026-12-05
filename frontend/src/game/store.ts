@@ -193,7 +193,7 @@ export const useGame = create<GameState>((set, get) => ({
     const { steps, base } = planBase({ hall: 4 });
     set({
       rival: { ...base, buildings: [] }, rivalQueue: steps, rivalTimer: 0, aiLog: [], viewing: "rival", selected: null, placing: null, mode: "select",
-      opponent: { id: "ai", name: "Rival AI base", source: "built live by the five agents", hall: 4, loot: { gold: 8000, mana: 8000, dusk: 400 } },
+      opponent: { id: "ai", name: "Rival AI base", source: "built live by the war room agents", hall: 4, loot: { gold: 8000, mana: 8000, dusk: 400 } },
     });
   },
 
@@ -219,7 +219,7 @@ export const useGame = create<GameState>((set, get) => ({
     });
   },
 
-  /** The opponent attacks the player's base with the army its own buildings allow, planned by the five agents. */
+  /** The opponent attacks the player's base with the army its own buildings allow, planned by the war room agents. */
   rivalAttacks: () => {
     const s = get();
     if (!s.rival) get().chooseOpponent("ai");

@@ -60,7 +60,10 @@
         "strategy.candidates",
         "strategy.decision",
         "simulation.result",
-        "outcome.recorded"
+        "outcome.recorded",
+        "trap.zones",
+        "timing.plan",
+        "strategy.critique"
       ]
     },
     "agent": {
@@ -70,6 +73,8 @@
         "critic",
         "reviewer",
         "ledger",
+        "trapper",
+        "timing",
         "system"
       ]
     },
@@ -555,6 +560,54 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "trap.zones"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/trap_zones"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "timing.plan"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/timing_plan"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "strategy.critique"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/strategy_critique"
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -564,7 +617,9 @@
         "tactician",
         "critic",
         "reviewer",
-        "ledger"
+        "ledger",
+        "trapper",
+        "timing"
       ]
     },
     "hash": {
@@ -1049,6 +1104,20 @@
             "not_supported",
             "cant_tell"
           ]
+        },
+        "status": {
+          "enum": [
+            "VERIFIED",
+            "REJECTED",
+            "NEEDS_REVIEW",
+            "INSUFFICIENT_EVIDENCE"
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       }
     },
@@ -1213,6 +1282,8 @@
             "critic",
             "reviewer",
             "ledger",
+            "trapper",
+            "timing",
             "system"
           ]
         },
@@ -1330,6 +1401,8 @@
             "critic",
             "reviewer",
             "ledger",
+            "trapper",
+            "timing",
             "system",
             "user"
           ]
@@ -1356,6 +1429,8 @@
             "critic",
             "reviewer",
             "ledger",
+            "trapper",
+            "timing",
             "system",
             "user"
           ]
@@ -1369,6 +1444,8 @@
                 "critic",
                 "reviewer",
                 "ledger",
+                "trapper",
+                "timing",
                 "system",
                 "user"
               ]
@@ -1684,6 +1761,177 @@
         },
         "note": {
           "type": "string"
+        }
+      }
+    },
+    "trap_zones": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "zones",
+        "evidence_level",
+        "method",
+        "note"
+      ],
+      "properties": {
+        "zones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "tile",
+              "score",
+              "level",
+              "status",
+              "evidence",
+              "reasons"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "tile": {
+                "$ref": "#/$defs/tile"
+              },
+              "score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "level": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "status": {
+                "const": "inferred"
+              },
+              "evidence": {
+                "type": "array"
+              },
+              "reasons": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        "evidence_level": {
+          "enum": [
+            "heuristic",
+            "insufficient"
+          ]
+        },
+        "method": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "timing_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "phases",
+        "events",
+        "duration_s",
+        "note",
+        "blueprint"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "phases": {
+          "type": "array"
+        },
+        "events": {
+          "type": "array"
+        },
+        "duration_s": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string"
+        },
+        "blueprint": {
+          "type": "object"
+        }
+      }
+    },
+    "strategy_critique": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "style",
+        "side",
+        "risks",
+        "action"
+      ],
+      "properties": {
+        "style": {
+          "type": "string"
+        },
+        "side": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "keep",
+            "revised"
+          ]
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "severity",
+              "reason",
+              "recommendation",
+              "evidence"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "weak_entry",
+                  "funnel_failure",
+                  "concentration",
+                  "trap_overlap",
+                  "unsupported"
+                ]
+              },
+              "severity": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "recommendation": {
+                "type": "string"
+              },
+              "evidence": {
+                "type": "array"
+              }
+            }
+          }
         }
       }
     }

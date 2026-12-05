@@ -156,6 +156,16 @@ function Scene({ state, selected, focus, spotlight, quality, onPickAgent, onEnte
       const o = agents.scene.getObjectByName(`PS_ST_${a.toUpperCase()}_Display`);
       if (o) out[a] = o.getWorldPosition(new THREE.Vector3());
     }
+    // MINER and CLOCKTOWER have no modelled station: place a light one midway between their neighbours, same radius
+    const built = Object.values(out) as THREE.Vector3[];
+    const radius = built.length ? Math.max(...built.map((v) => Math.hypot(v.x, v.z))) : 0;
+    for (const [a, left, right] of EXTRA) {
+      const l = out[left], r = out[right];
+      if (!out[a] && l && r) {
+        const dir = new THREE.Vector3(l.x + r.x, 0, l.z + r.z).normalize().multiplyScalar(radius);
+        out[a] = new THREE.Vector3(dir.x, (l.y + r.y) / 2, dir.z);
+      }
+    }
     return out;
   }, [agents.scene]);
 
@@ -254,6 +264,7 @@ function Scene({ state, selected, focus, spotlight, quality, onPickAgent, onEnte
       <primitive object={bf.scene} {...islandEvents} />
       {onEnterIsland && <IslandHalo hot={islandHot} />}
       <Stations root={agents.scene} state={state} spotlight={spotlight} />
+      {EXTRA.map(([a]) => anchors[a] && <LightStation key={a} agent={a} at={anchors[a]!} status={state.agents[a].status} onPick={onPickAgent} />)}
       {state.run.status === "idle" && state.factOrder.length === 0 && <Showcase events={islandEvents} />}
       <Buildings proto={bf.scene} state={state} selected={selected} />
       <Rings state={state} />
@@ -326,6 +337,21 @@ function FocusBeam({ at, color, working }: { at: THREE.Vector3 | null; color: st
 }
 
 /* ------------------------------------------------------------------ stations */
+
+const EXTRA: [AgentKey, AgentKey, AgentKey][] = [["trapper", "scout", "tactician"], ["timing", "tactician", "critic"]];
+
+/** A procedural station (pad, pillar, glyph) for an agent without a modelled one; lit by its real backend status. */
+function LightStation({ agent, at, status, onPick }: { agent: AgentKey; at: THREE.Vector3; status: string; onPick?: (a: AgentKey) => void }) {
+  const lit = status === "working" ? 2 : status === "done" ? 1.2 : status === "error" ? 2.2 : 0.2;
+  const color = status === "error" ? "#FF3B4E" : AGENT_COLOR[agent];
+  return (
+    <group position={[at.x, 0, at.z]} onClick={(e) => { e.stopPropagation(); onPick?.(agent); }}>
+      <mesh position={[0, 0.12, 0]}><cylinderGeometry args={[0.55, 0.65, 0.24, 8]} /><meshStandardMaterial color="#141821" metalness={0.6} roughness={0.5} /></mesh>
+      <mesh position={[0, 0.26, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.38, 0.5, 8]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={lit} /></mesh>
+      <mesh position={[0, Math.max(at.y, 0.9), 0]}>{agent === "timing" ? <torusGeometry args={[0.22, 0.05, 8, 24]} /> : <octahedronGeometry args={[0.24]} />}<meshStandardMaterial color={color} emissive={color} emissiveIntensity={lit} /></mesh>
+    </group>
+  );
+}
 
 const STATUS_COLOR = { idle: "#2A3444", working: "", done: "", error: "#FF3B4E" };
 

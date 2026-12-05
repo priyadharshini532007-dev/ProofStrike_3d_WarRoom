@@ -6,9 +6,9 @@ In:   the run's base facts (Scout), the Town Hall level, the game engine (sim/en
 Out:  plain dicts the loop turns into events: candidates, debate messages, decision, simulation result, outcome.
 Who does what (display names in brackets):
   tactician [GRAND WARDEN]  generates the candidates (8 = 2 army styles x 4 sides) and proposes the best-predicted one
-  critic    [GUARDIAN]      challenges the proposal with evidence (defence cover numbers) and runs the simulation
-  reviewer  [SENTINEL]      verifies the chosen army fits army space and spell space before it is simulated
-  ledger    [MINER]         stores the outcome and the estimator update
+  critic    [HEADHUNTER]      challenges the proposal with evidence (defence cover numbers) and runs the simulation
+  reviewer  [GUARDIAN]      verifies the chosen army fits army space and spell space before it is simulated
+  ledger    [SCRIBE]         stores the outcome and the estimator update
 The estimator: predicted destruction % = w . [1, is_air, side_cover/100, mean_cover/100, defences/10, housing/100],
 clamped 0-100. It starts knowing nothing (w = [50, 0, 0, 0, 0, 0]) and learns by online least squares (normalised LMS) from every
 simulated outcome and every real outcome reported through the API. Its mean absolute error is kept so you can see
@@ -114,7 +114,7 @@ def generate(base: dict, hall: int, est: Estimator) -> tuple[list[dict], dict]:
 
 
 def debate(cands: list[dict]) -> tuple[dict, list[dict]]:
-    """GRAND WARDEN proposes the top candidate; GUARDIAN challenges it if the same army style has a weaker side
+    """GRAND WARDEN proposes the top candidate; HEADHUNTER challenges it if the same army style has a weaker side
     (less defence cover) - evidence is the cover number; GRAND WARDEN revises once to that side."""
     msgs = []
     pick = cands[0]
@@ -135,6 +135,58 @@ def debate(cands: list[dict]) -> tuple[dict, list[dict]]:
                      "text": f"No weaker {pick['style']} side: the {pick['side']} has the lowest cover "
                              f"({pick['side_cover']} dps) within 15%."})
     return pick, msgs
+
+
+FLANK = (13, 37)                         # lateral edge offsets either side of the engine's main deployment band
+CLEARERS = ("ranger", "brute")
+
+
+def _edge(side: str, o: float) -> tuple[float, float]:
+    return {"north": (o, 0.8), "south": (o, 49.2), "west": (0.8, o)}.get(side, (49.2, o))
+
+
+def funnel(pick: dict, per_flank: int = 2) -> dict:
+    """GRAND WARDEN's funnel: move the first few clearing troops to both flanks of the entry side, ahead of the main
+    body, so the side buildings go first. Same army, same unit count; only where and when they deploy changes.
+    Returns the candidate unchanged when there are too few clearing troops to spare."""
+    steps = [dict(s) for s in pick.get("steps", [])]
+    for unit in CLEARERS:
+        mine = [i for i, s in enumerate(steps) if s.get("troop") == unit]
+        if len(mine) < per_flank * 2 + 1:
+            continue
+        name = next((s["text"].split(" × ", 1)[1].rsplit(" from the ", 1)[0] for s in (steps[i] for i in mine)
+                     if " × " in (s.get("text") or "")), unit.title())
+        moved = mine[:per_flank * 2]
+        left = mine[per_flank * 2:]
+        points = []
+        for k, i in enumerate(moved):
+            flank = k // per_flank
+            px, py = _edge(pick["side"], FLANK[flank])
+            points.append([px, py])
+            first = k % per_flank == 0
+            steps[i].update(at=round(0.1 + 0.1 * k, 2), px=px, py=py, phase="opening",
+                            text=f"Funnel: {per_flank} × {name} on flank {flank + 1} of the {pick['side']} side" if first else "")
+        steps[left[0]]["text"] = f"{len(left)} × {name} from the {pick['side']}"
+        return {**pick, "steps": sorted(steps, key=lambda s: s.get("at", 0)),
+                "funnel": {"unit": unit, "per_flank": per_flank, "points": [points[0], points[per_flank]]}}
+    return pick
+
+
+def blueprint(pick: dict, facts: list[dict], cands: list[dict]) -> dict:
+    """Where the attack goes in, what it goes for, and what the next best choice would trade."""
+    targets = ("town_hall", "inferno_tower", "air_defense", "scattershot", "eagle_artillery", "x_bow")
+    objectives = [{"fact": f["id"], "cls": f["detection"]["cls"], "tile": list(f["detection"]["tile"])}
+                  for f in sorted((f for f in facts if (f.get("detection") or {}).get("cls") in targets),
+                                  key=lambda f: (targets.index(f["detection"]["cls"]), f["id"]))][:5]
+    other = next((c for c in cands if (c["style"], c["side"]) != (pick["style"], pick["side"])), None)
+    trade = (f"Next best: {other['style']} from the {other['side']} (predicted {other['predicted_pct']}% against "
+             f"{pick['predicted_pct']}%; cover on that side {other['side_cover']} dps against {pick['side_cover']})."
+             if other else "No other candidate to compare with.")
+    return {"entry_side": pick["side"], "style": pick["style"],
+            "funnel": pick.get("funnel"),
+            "objectives": objectives,
+            "spells": sorted({s["spell"] for s in pick.get("steps", []) if s.get("spell")}),
+            "tradeoff": trade}
 
 
 def verify(pick: dict, limits: dict) -> dict:

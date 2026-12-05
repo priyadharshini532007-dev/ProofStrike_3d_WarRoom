@@ -77,7 +77,7 @@ def test_run_has_ten_stages_explain_and_reported_outcome(client):
     assert [p["stage"] for p in stages] == list(range(1, 11))
     assert any(e["type"] == "agent.message" for e in evs) and any(e["type"] == "agent.tool" for e in evs)
     ex = client.get(f"/api/runs/{run_id}/explain").json()
-    assert set(ex["opinions"]) == {"scout", "tactician", "critic", "reviewer", "ledger"}
+    assert set(ex["opinions"]) == {"scout", "trapper", "tactician", "timing", "critic", "reviewer", "ledger"}
     if ex["recommendation"]:
         before = client.get("/api/strategy/model").json()["n"]
         r = client.post(f"/api/runs/{run_id}/outcome", json={"stars": 2, "pct": 71})

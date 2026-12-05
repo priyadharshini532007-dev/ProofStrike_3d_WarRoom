@@ -5,7 +5,7 @@ In:   the Proof Ledger database (events, claims, verdicts tables) and eval/resul
 Out:  GET /api/agents -> {generated_at, runs, agents: {key: profile}}; GET /api/agents/{key} -> one profile.
       A profile = identity + capabilities + communication (fixed descriptions of the code in this repository)
       + live intelligence + performance (computed here from recorded events, never typed in).
-Display names (ARCHER, GRAND WARDEN, GUARDIAN, SENTINEL, MINER) were chosen by the project owner on 2026-12-05;
+Display names (ARCHER, GRAND WARDEN, HEADHUNTER, GUARDIAN, SCRIBE) were chosen by the project owner on 2026-12-05;
 the keys (scout, tactician, critic, reviewer, ledger) and the agents' code are unchanged.
 Used by: frontend/src/ui/AgentProfile.tsx (opened by clicking an agent station on the cover page).
 
@@ -29,7 +29,7 @@ from core.ledger import Ledger, now_iso
 
 ROOT = Path(__file__).resolve().parent.parent
 DETECTOR_EVAL = ROOT / "eval" / "results" / "detector.json"
-AGENT_KEYS = ("scout", "tactician", "critic", "reviewer", "ledger")
+AGENT_KEYS = ("scout", "tactician", "critic", "reviewer", "ledger", "trapper", "timing")
 
 # What each agent is and does, describing the code that runs it. Changing an agent's code means changing this.
 STATIC: dict[str, dict[str, Any]] = {
@@ -51,7 +51,7 @@ STATIC: dict[str, dict[str, Any]] = {
         },
         "communication": {
             "receives_from": ["you: screenshot or video, Town Hall level, optional corner taps"],
-            "sends_to": ["GRAND WARDEN and GUARDIAN: facts", "Proof Ledger: every fact"],
+            "sends_to": ["GRAND WARDEN and HEADHUNTER: facts", "Proof Ledger: every fact"],
             "conflicts": ["count above the Town Hall's maximum -> count warning", "low confidence -> asks you to confirm"],
             "collective_role": "Its facts are the only evidence the other agents may cite.",
         },
@@ -72,15 +72,15 @@ STATIC: dict[str, dict[str, Any]] = {
             "produces": ["claims C-xxx with template, arguments and cited facts"],
         },
         "communication": {
-            "receives_from": ["ARCHER: facts", "GUARDIAN: objections"],
-            "sends_to": ["GUARDIAN and SENTINEL: claims", "Proof Ledger: every claim"],
+            "receives_from": ["ARCHER: facts", "HEADHUNTER: objections"],
+            "sends_to": ["HEADHUNTER and GUARDIAN: claims", "Proof Ledger: every claim"],
             "conflicts": ["answers that break the schema are dropped, not repaired"],
-            "collective_role": "Proposer: nothing it says is shown until SENTINEL has checked it.",
+            "collective_role": "Proposer: nothing it says is shown until GUARDIAN has checked it.",
         },
     },
     "critic": {
         "identity": {
-            "name": "GUARDIAN", "role": "Adversarial review and path simulation",
+            "name": "HEADHUNTER", "role": "Adversarial review and path simulation",
             "mission": "Find the claims that are wrong before you see them.",
             "category": "Verification (rules + simulation)",
             "responsibility": "Object to claims, always with a rule check or a path trace as evidence.",
@@ -95,14 +95,14 @@ STATIC: dict[str, dict[str, Any]] = {
         },
         "communication": {
             "receives_from": ["GRAND WARDEN: claims", "ARCHER: facts"],
-            "sends_to": ["GRAND WARDEN: objections (one revision)", "SENTINEL: objections", "Proof Ledger"],
+            "sends_to": ["GRAND WARDEN: objections (one revision)", "GUARDIAN: objections", "Proof Ledger"],
             "conflicts": ["claim value differs from recompute", "planned path crosses defence range"],
             "collective_role": "Challenger: may object only with evidence.",
         },
     },
     "reviewer": {
         "identity": {
-            "name": "SENTINEL", "role": "Verification, risk and decision",
+            "name": "GUARDIAN", "role": "Verification, risk and decision",
             "mission": "Decide which claims you may see.",
             "category": "Verification (code gate + independent model)",
             "responsibility": "Recompute every claim, ask a second model from another provider, give each claim a verdict.",
@@ -116,7 +116,7 @@ STATIC: dict[str, dict[str, Any]] = {
             "produces": ["verdicts V-xxx with reason", "plan review summary"],
         },
         "communication": {
-            "receives_from": ["GRAND WARDEN: claims", "GUARDIAN: objections", "second verifier model: votes"],
+            "receives_from": ["GRAND WARDEN: claims", "HEADHUNTER: objections", "second verifier model: votes"],
             "sends_to": ["you: the reviewed plan", "Proof Ledger: verdicts"],
             "conflicts": ["code and second model disagree -> disputed", "unconfirmed facts -> disputed"],
             "collective_role": "Final gate: a claim is accepted only if the code and the second model both agree.",
@@ -124,7 +124,7 @@ STATIC: dict[str, dict[str, Any]] = {
     },
     "ledger": {
         "identity": {
-            "name": "MINER", "role": "Proof Ledger keeper: record and audit",
+            "name": "SCRIBE", "role": "Proof Ledger keeper: record and audit",
             "mission": "Make every fact, claim and verdict checkable later.",
             "category": "Integrity (hash chain)",
             "responsibility": "Append every record to a SHA-256 hash chain before it is shown; issue receipts; verify.",
@@ -142,6 +142,50 @@ STATIC: dict[str, dict[str, Any]] = {
             "sends_to": ["the screen: a ledger.appended event for every write", "anyone: verification"],
             "conflicts": ["a changed line breaks the chain at that line"],
             "collective_role": "Ledger first, then screen: nothing reaches you that was not recorded.",
+        },
+    },
+    "trapper": {
+        "identity": {
+            "name": "MINER", "role": "Hidden-threat estimation",
+            "mission": "Point at where traps could be, without ever claiming to have seen one.",
+            "category": "Inference (stated geometry heuristic)",
+            "responsibility": "Score empty pockets of the base as inferred trap zones, with the evidence for each.",
+        },
+        "capabilities": {
+            "perceives": ["placed base facts (building, tile)"],
+            "processes": ["tile occupancy", "distance to the Town Hall and to defences"],
+            "algorithms": ["enclosure / core / defence heuristic (agents/trapper.py)"],
+            "decisions": ["which pockets to report, and as high / medium / low"],
+            "tools": ["agents/trapper.py"],
+            "produces": ["inferred trap zones with score, evidence fact ids and reasons"],
+        },
+        "communication": {
+            "receives_from": ["ARCHER: facts"],
+            "sends_to": ["GRAND WARDEN and HEADHUNTER: inferred zones", "Proof Ledger"],
+            "conflicts": ["too few buildings -> says the evidence is insufficient and reports no zones"],
+            "collective_role": "Warns of what cannot be seen; its zones are never facts.",
+        },
+    },
+    "timing": {
+        "identity": {
+            "name": "CLOCKTOWER", "role": "Timing and deployment order",
+            "mission": "Turn an attack into an order and a clock that can be followed.",
+            "category": "Sequencing (deterministic)",
+            "responsibility": "Build phases, timed deployments and their dependencies; replan when the battle runs late.",
+        },
+        "capabilities": {
+            "perceives": ["the chosen attack's timed step list"],
+            "processes": ["phases (opening, main, heroes, spells)", "dependencies between deployments"],
+            "algorithms": ["timeline, check and replan (agents/timing.py)"],
+            "decisions": ["phase of each step", "what each step depends on"],
+            "tools": ["agents/timing.py"],
+            "produces": ["timeline", "replanned timeline after a delay"],
+        },
+        "communication": {
+            "receives_from": ["GRAND WARDEN: the attack"],
+            "sends_to": ["HEADHUNTER and GUARDIAN: the timeline", "Proof Ledger"],
+            "conflicts": ["a step before the step it depends on -> GUARDIAN rejects the attack"],
+            "collective_role": "Gives the plan its order; times come from the game model only.",
         },
     },
 }
@@ -259,7 +303,7 @@ def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL) -> dict:
             acc = sum(1 for r in res if r == "accepted")
             perf += [
                 _metric("Claims made", len(mine), "claims table, agent = tactician"),
-                _metric("Claims accepted by SENTINEL", f"{acc} of {len(res)}" if res else None,
+                _metric("Claims accepted by GUARDIAN", f"{acc} of {len(res)}" if res else None,
                         "latest verdict per claim" if res else "no reviewed claims yet"),
                 _metric("Decision quality (accepted share)", round(acc / len(res), 3) if res else None,
                         "accepted / reviewed claims" if res else "no reviewed claims yet"),
@@ -274,7 +318,7 @@ def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL) -> dict:
             perf += [
                 _metric("Objections raised", len(objs), "critic.objection events"),
                 _metric("By evidence type", ", ".join(f"{k} {v}" for k, v in kinds.items()) or None, "objection kind"),
-                _metric("Objections SENTINEL upheld", round(upheld / len(judged), 3) if judged else None,
+                _metric("Objections GUARDIAN upheld", round(upheld / len(judged), 3) if judged else None,
                         "objected claims that ended struck or disputed" if judged else "no judged objections yet"),
             ]
         elif key == "reviewer":
@@ -286,6 +330,13 @@ def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL) -> dict:
                 _metric("Second-model votes", sum(1 for e in events if e["type"] == "verifier.vote"),
                         "verifier.vote events (0 while no verifier key is configured)"),
             ]
+        elif key == "trapper":
+            zones = [z for e in evs if e["type"] == "trap.zones" for z in (e["payload"] or {}).get("zones", [])]
+            perf += [_metric("Inferred zones reported", len(zones), "trap.zones events (inferred, never observed)")]
+        elif key == "timing":
+            plans = [e["payload"] for e in evs if e["type"] == "timing.plan"]
+            perf += [_metric("Timelines built", len(plans), "timing.plan events"),
+                     _metric("Revised timelines", sum(1 for p in plans if p.get("revision", 1) > 1), "timing.plan revision > 1")]
         elif key == "ledger":
             v = ledger.verify()
             perf += [

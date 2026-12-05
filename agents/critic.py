@@ -45,6 +45,50 @@ def objections_for(claim: Claim, gate: Gate, facts: dict, rules) -> list[dict]:
     return out
 
 
+def critique_strategy(pick: dict, zones: list[dict], facts: list[dict], timeline: dict) -> list[dict]:
+    """HEADHUNTER's challenge to the attack itself. Each risk names its evidence and what would fix it."""
+    risks = []
+
+    def risk(kind, severity, reason, recommendation, evidence=()):
+        risks.append({"id": f"K-{len(risks) + 1:02d}", "kind": kind, "severity": severity, "reason": reason,
+                      "recommendation": recommendation, "evidence": list(evidence)})
+
+    cover, mean = pick.get("side_cover", 0), pick.get("mean_cover", 0)
+    if mean and cover > mean * 1.15:
+        risk("weak_entry", "high", f"the {pick['side']} entry has {cover} dps of cover against a base mean of {mean}",
+             "enter from a side with less cover")
+    if not pick.get("funnel"):
+        risk("funnel_failure", "medium", "no funnel wave: the flanks of the entry are not cleared before the main push",
+             "keep spare clearing troops to open both flanks first")
+    troops = {u: n for u, n in (pick.get("army", {}).get("troops") or {}).items() if n}
+    total = sum(troops.values())
+    if total >= 5:
+        unit, n = max(troops.items(), key=lambda kv: kv[1])
+        if n / total >= 0.8:
+            risk("concentration", "medium", f"{n} of {total} troops are {unit}: one counter stops most of the army",
+                 "mix in a second damage type or a tank")
+    base = [f["detection"] for f in facts if (f.get("detection") or {}).get("tile")]
+    if base and zones:
+        axis = 1 if pick["side"] in ("north", "south") else 0
+        mid = sum(d["tile"][axis] for d in base) / len(base)
+        low = pick["side"] in ("north", "west")
+        near = [z for z in zones if z["level"] != "low" and (z["tile"][axis] <= mid) == low]
+        if near:
+            risk("trap_overlap", "high" if any(z["level"] == "high" for z in near) else "medium",
+                 f"{len(near)} inferred trap zone(s) lie on the {pick['side']} approach (inferred, not seen)",
+                 "send a cheap unit through first, or enter from another side", [z["id"] for z in near])
+    if not base:
+        risk("unsupported", "high", "no buildings were placed: the plan rests on no observed base",
+             "confirm or add buildings before trusting any side choice")
+    if not timeline.get("events"):
+        risk("unsupported", "high", "the plan has no timed deployments", "do not attack with this plan")
+    return risks
+
+
+def high_risks(risks: list[dict]) -> int:
+    return sum(1 for r in risks if r["severity"] == "high")
+
+
 def run_critic(bus, run_id: str, claims: list[Claim], gate: Gate, facts: dict, rules) -> list[dict]:
     bus.emit(run_id, "agent.started", "critic", {"agent": "critic"})
     found = []

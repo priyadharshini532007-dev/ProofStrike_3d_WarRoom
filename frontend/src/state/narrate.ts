@@ -10,7 +10,7 @@ export type Tone = "info" | "good" | "bad" | "warn" | "you";
 export interface FeedItem { seq: number; agent: string; tone: Tone; title: string; detail?: string; claimId?: string; ts: string }
 
 const NAME: Record<string, string> = {
-  scout: "ARCHER", tactician: "GRAND WARDEN", critic: "GUARDIAN", reviewer: "SENTINEL", ledger: "MINER", system: "System",
+  scout: "ARCHER", trapper: "MINER", tactician: "GRAND WARDEN", timing: "CLOCKTOWER", critic: "HEADHUNTER", reviewer: "GUARDIAN", ledger: "SCRIBE", system: "System",
 };
 export const agentName = (a: string) => NAME[a] ?? (a === "user" ? "You" : a);
 export const STAGE_TITLE: Record<number, string> = {
@@ -63,13 +63,13 @@ export function narrate(env: Envelope, s: WarRoomState): FeedItem | null {
         ...base, agent: p.agent, tone: "info", claimId: p.claim_id,
         title: `${who} claims (${p.claim_id}): ${claimText(p)}`,
         detail: `Template ${p.template}(${Object.entries(p.args).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")}), cites ${p.cites.join(", ") || "nothing"}` +
-          (p.revision_of ? `. Revision of ${p.revision_of} after GUARDIAN's evidence.` : ""),
+          (p.revision_of ? `. Revision of ${p.revision_of} after HEADHUNTER's evidence.` : ""),
       };
     }
     case "critic.objection":
       return {
         ...base, tone: "bad", claimId: p.claim_id,
-        title: `GUARDIAN objects to ${p.claim_id} (${p.kind === "path_trace" ? "path trace" : "rule check"})`,
+        title: `HEADHUNTER objects to ${p.claim_id} (${p.kind === "path_trace" ? "path trace" : "rule check"})`,
         detail: p.reason + (p.approximate ? " (approximate: Proofstrike's own A* path model, not the game's troop AI)" : ""),
       };
     case "verifier.vote":
@@ -78,7 +78,7 @@ export function narrate(env: Envelope, s: WarRoomState): FeedItem | null {
       const tone = p.result === "accepted" ? "good" : p.result === "struck" ? "bad" : "warn";
       return {
         ...base, tone, claimId: p.claim_id,
-        title: `SENTINEL: ${p.claim_id} ${p.result.toUpperCase()}`,
+        title: `GUARDIAN: ${p.claim_id} ${p.result.toUpperCase()}${p.status ? ` (${p.status.replace(/_/g, " ")})` : ""}`,
         detail: `${p.reason}. Code check: ${p.code_check}. Claimed ${p.template_expr}; recomputed ${p.recomputed ?? "not checkable"}. Facts checked: ${p.checked_facts.join(", ") || "none"}.`,
       };
     }
@@ -90,8 +90,8 @@ export function narrate(env: Envelope, s: WarRoomState): FeedItem | null {
       return { ...base, tone: "info", title: `Receipt sealed: ${short(p.receipt_hash)}`, detail: `${p.fact_hashes.length} fact hashes, ${p.verdict_hashes.length} verdict hashes, rules ${short(p.rules_hash)}` };
     case "ledger.verify":
       return p.ok
-        ? { ...base, tone: "good", title: `MINER verified the Proof Ledger: ${p.checked} lines, chain intact` }
-        : { ...base, tone: "bad", title: `MINER: Proof Ledger chain BROKEN at line ${p.broken_at}`, detail: `${p.checked} lines checked before the break` };
+        ? { ...base, tone: "good", title: `SCRIBE verified the Proof Ledger: ${p.checked} lines, chain intact` }
+        : { ...base, tone: "bad", title: `SCRIBE: Proof Ledger chain BROKEN at line ${p.broken_at}`, detail: `${p.checked} lines checked before the break` };
     case "agent.done":
       return { ...base, agent: p.agent, tone: "info", title: `${agentName(p.agent)} finished (${p.outputs} outputs)` };
     case "run.error":
@@ -120,11 +120,18 @@ export function narrate(env: Envelope, s: WarRoomState): FeedItem | null {
       return { ...base, tone: "info", title: `GRAND WARDEN generated ${p.candidates.length} attack candidates`,
         detail: `Best predicted: ${p.candidates[0]?.style} army from the ${p.candidates[0]?.side} at ${p.candidates[0]?.predicted_pct}%. ${p.note}` };
     case "strategy.decision":
-      return { ...base, tone: p.result === "approved" ? "good" : "bad", title: `SENTINEL ${p.result} the attack: ${p.style} from the ${p.side}`, detail: p.reason };
+      return { ...base, tone: p.result === "approved" ? "good" : "bad", title: `GUARDIAN ${p.result} the attack: ${p.style} from the ${p.side}`, detail: p.reason };
+    case "trap.zones":
+      return { ...base, tone: "warn", title: `MINER inferred ${p.zones.length} possible trap zone(s): none is observed`, detail: p.note };
+    case "timing.plan":
+      return { ...base, tone: "info", title: `CLOCKTOWER timed ${p.events.length} deployments over ${p.duration_s} s${p.revision > 1 ? ` (revision ${p.revision})` : ""}`, detail: p.note };
+    case "strategy.critique":
+      return { ...base, tone: p.risks.length ? "warn" : "good", title: `HEADHUNTER challenged the ${p.style} attack from the ${p.side}: ${p.risks.length} risk(s)${p.action === "revised" ? ", plan revised" : ""}`,
+        detail: p.risks.map((r: { severity: string; reason: string }) => `${r.severity}: ${r.reason}`).join("; ") || "No risk found by its checks." };
     case "simulation.result":
-      return { ...base, tone: "info", title: `GUARDIAN simulated it: ${p.stars}★ ${p.pct}% in ${p.time_s} s`, detail: p.note };
+      return { ...base, tone: "info", title: `HEADHUNTER simulated it: ${p.stars}★ ${p.pct}% in ${p.time_s} s`, detail: p.note };
     case "outcome.recorded":
-      return { ...base, tone: "info", title: `MINER recorded the ${p.source} outcome: predicted ${p.predicted_pct}% vs ${p.actual_pct}%`,
+      return { ...base, tone: "info", title: `SCRIBE recorded the ${p.source} outcome: predicted ${p.predicted_pct}% vs ${p.actual_pct}%`,
         detail: `Error ${p.abs_error} points; the estimator now has ${p.model?.after?.n} outcomes, mean error ${p.model?.after?.mae}.` };
     case "human.approval":
       return {

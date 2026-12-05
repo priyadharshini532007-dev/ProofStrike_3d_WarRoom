@@ -29,6 +29,8 @@ import { AgentProfile } from "./ui/AgentProfile";
 import { PipelinePanel } from "./ui/PipelinePanel";
 import { ProfileChip, ProfileDialog } from "./ui/ProfileChip";
 import { ROLES } from "./ui/roles";
+import { AGENTS } from "./events/types";
+import StrategyPanel from "./ui/StrategyPanel";
 import type { AgentKey } from "./events/types";
 import { useUi } from "./state/ui";
 import { AGENT_COLOR } from "./three/colors";
@@ -258,7 +260,7 @@ export default function App() {
         <nav className="cover-top" aria-label="Pages and profile"><a href="#/village">Village planner</a><a href="#/worlds">Simulation worlds</a><a href="#/kb">Knowledge base</a><ProfileChip /></nav>
         {/* the same agents as the 3D stations, as buttons: works with keyboard and screen readers and on narrow screens */}
         <nav className="cover-agents" aria-label="Agents">
-          {(Object.keys(ROLES) as AgentKey[]).map((a) => (
+          {AGENTS.map((a) => (
             <button key={a} aria-pressed={pickedRole === a} className={pickedRole === a ? "on" : ""} style={{ ["--accent" as string]: AGENT_COLOR[a] }}
               onClick={() => setPickedRole((cur) => (cur === a ? null : a))}>{ROLES[a].name}</button>
           ))}
@@ -346,6 +348,7 @@ export default function App() {
             <ReceiptPanel state={state} replayLedger={replayLedger} live={isLive} />
             <ApprovalPanel state={state} live={isLive} onError={setToast} />
             <TwoSystemPanel state={state} live={isLive} recorded={recordedBaseline} />
+            <StrategyPanel state={state} live={isLive} />
             <LiveCallouts runId={state.runId} ready={state.run.status === "finished"} />
             <div className="panel facts"><h3>Facts (text view)</h3><FactsTable facts={Object.values(state.facts)} /></div>
           </div>

@@ -8,7 +8,7 @@
  *             makes them free), air troops fly straight; defences pick ground / air targets; splash; hidden Storm
  *             Coils; ramping Arc Pylon beam; Storm Artillery wakes on a big deployment; traps; spells; heroes with
  *             abilities; Siege Ram; Ally Keep guards; loot; destruction %, stars
- *   Rival AI  planBase(): builds a base step by step, each step explained by one of the five agents
+ *   Rival AI  planBase(): builds a base step by step, each step explained by one of the war room agents
  *             planAttack(): scouts the base, chooses an army and a side, SIMULATES the candidate plans with this same
  *             engine, verifies the army fits, and records the prediction (compared with the real result afterwards)
  *   Layouts   layoutBase(): the two opponent maps transcribed from the user's screenshots (src/game/layouts.ts)
@@ -1013,7 +1013,7 @@ export function applyStep(bt: Battle, s: PlanStep) {
 }
 
 /**
- * The rival's attacker, mapped onto the five agents:
+ * The game's rival attacker; five of the seven war room roles speak in it:
  *   Scout      reads the base: ground and air cover per side, where the hall is
  *   Tactician  builds a ground and an air army (army optimiser) and picks each one's weakest side
  *   Critic     SIMULATES both candidate plans with the battle engine and reports the predicted result

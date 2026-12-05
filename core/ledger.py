@@ -114,6 +114,51 @@ def _broken(checked: int, n: int, reason: str, head: str) -> dict:
     return {"ok": False, "checked": checked, "broken_at": n, "reason": reason, "head": head}
 
 
+class _Rows:
+    """The result of one statement, already read, so no cursor stays open once the connection is released."""
+
+    def __init__(self, rows: list, rowcount: int, lastrowid: int | None):
+        self._rows = iter(rows)
+        self.rowcount, self.lastrowid = rowcount, lastrowid
+
+    def __iter__(self):
+        return self._rows
+
+    def fetchone(self):
+        return next(self._rows, None)
+
+    def fetchall(self) -> list:
+        return list(self._rows)
+
+
+class _SharedDB:
+    """The one SQLite connection, used by request threads and run threads. Python's sqlite3 does not make a shared
+    connection safe by itself (concurrent reads returned missing rows and errors), so each statement runs and is read
+    in full while holding the ledger's lock."""
+
+    def __init__(self, path: Path, lock):
+        self._lock = lock
+        self._conn = sqlite3.connect(path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+
+    def execute(self, sql: str, params=()) -> _Rows:
+        with self._lock:
+            cur = self._conn.execute(sql, params)
+            return _Rows(cur.fetchall() if cur.description else [], cur.rowcount, cur.lastrowid)
+
+    def executescript(self, script: str) -> None:
+        with self._lock:
+            self._conn.executescript(script)
+
+    def commit(self) -> None:
+        with self._lock:
+            self._conn.commit()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+
 class Ledger:
     """One process-wide writer. Thread-safe; every append is one jsonl line + SQLite rows."""
 
@@ -123,8 +168,7 @@ class Ledger:
         self.jsonl = self.dir / "ledger.jsonl"
         self.db_path = self.dir / "proofstrike.db"
         self._lock = threading.RLock()
-        self.db = sqlite3.connect(self.db_path, check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
+        self.db = _SharedDB(self.db_path, self._lock)
         self.db.executescript(SCHEMA_SQL)
         self.db.commit()
         self._seq, self._head = self._recover()
@@ -248,7 +292,7 @@ class Ledger:
         if not self.jsonl.exists():
             return []
         out = []
-        with self.jsonl.open("r", encoding="utf-8") as fh:
+        with self._lock, self.jsonl.open("r", encoding="utf-8") as fh:     # never read a half-written line
             for raw in fh:
                 line = json.loads(raw)
                 if line["seq"] > after:

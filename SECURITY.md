@@ -13,7 +13,8 @@ Proofstrike is a local, read-only analysis tool. This page lists what it protect
 | Secrets in the repo | Keys only in git-ignored `.env`; session key in git-ignored `store/session.key`; CI scans for secrets | `.gitignore`, `tools/forbidden_scan.py` |
 | Session theft / forgery | HMAC-SHA256 signed cookie, HttpOnly, SameSite=Strict, 14-day expiry, `Secure` behind HTTPS (`PROOFSTRIKE_SECURE_COOKIES=1`) | `app/profiles.py` |
 | Cross-site requests | SameSite=Strict cookie; CORS limited to the local web app origin, GET/POST/DELETE, `Content-Type` only | `app/main.py` |
-| Access to others' data | Runs, approvals, corrections, outcomes and worlds need a signed session; worlds are scoped to their profile | `app/profiles.py` (`require_profile`) |
+| Changing others' data | Starting runs, comparisons, approvals, corrections, replans, outcomes and worlds need a signed session; worlds are private to their profile; only a run's starter profile can change it | `app/profiles.py`, `app/ownership.py` |
+| DNS rebinding | Only listed Host names are answered (`PROOFSTRIKE_ALLOWED_HOSTS`) | `app/security.py` |
 | Malicious uploads | Size read-limited (15 MB images, 200 MB video) without buffering more; images checked by magic bytes; names and chat blurred before analysis | `app/security.py`, `vision/redact.py` |
 | Malformed input | Pydantic models; untrusted form JSON parsed and shape-checked (422, never 500) | `app/main.py` |
 | Flooding | Per-client sliding-window rate limit on writes (240/min) and analysis runs (20/min); 429 + Retry-After | `app/security.py` |
@@ -23,6 +24,8 @@ Proofstrike is a local, read-only analysis tool. This page lists what it protect
 | Vulnerable dependencies | Pinned versions (`requirements.txt`, `package-lock.json`); `npm audit` in CI | `.github/workflows/ci.yml` |
 
 ## Not claimed
+- **There is no authentication.** A profile is a name without a password and can be selected by anyone who can reach the
+  API. Runs and ledger lines are readable without a session. Findings: `docs/SECURITY_AUDIT.md`.
 - The ledger proves the record was not changed after it was written, not that the facts were right.
 - Rate limits are in memory, per process: fine for one local user, not a multi-tenant service.
 - The API is meant for localhost. Exposing it on a network needs HTTPS and `PROOFSTRIKE_SECRET` set.

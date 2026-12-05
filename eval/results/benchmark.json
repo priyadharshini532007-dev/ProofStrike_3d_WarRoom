@@ -1,0 +1,171 @@
+{
+ "measured_at": "2026-12-05T06:22:38",
+ "machine": "Windows 11, Intel64 Family 6 Model 186 Stepping 2, GenuineIntel, Python 3.13.5, CPU only",
+ "application": {
+  "analysis_run": {
+   "n": 3,
+   "median_ms": 6631,
+   "note": "scripted model and detector: Proofstrike's own time, no LLM latency"
+  },
+  "GET /api/health": {
+   "n": 50,
+   "median_ms": 4.71,
+   "p95_ms": 5.91
+  },
+  "GET /api/runs": {
+   "n": 50,
+   "median_ms": 5.63,
+   "p95_ms": 6.83
+  },
+  "GET /api/agents": {
+   "n": 20,
+   "median_ms": 125.57,
+   "p95_ms": 145.48
+  },
+  "ledger_verify": {
+   "n": 10,
+   "median_ms": 102.98,
+   "p95_ms": 117.68,
+   "lines": 296
+  },
+  "concurrency": {
+   "workers": 16,
+   "requests": 320,
+   "status_counts": {
+    "200": 320
+   },
+   "requests_per_s": 79,
+   "median_ms": 170.5,
+   "p95_ms": 506.6,
+   "reads": [
+    "/api/runs",
+    "/api/health",
+    "/api/runs/{run}",
+    "/api/runs/{run}/events"
+   ]
+  },
+  "memory": {
+   "measured": true,
+   "rss_mb_after_analysis_runs": 107
+  },
+  "build_mode_6_upgrades": {
+   "n": 3,
+   "median_ms": 193.5,
+   "p95_ms": 193.5
+  },
+  "build_mode_40_upgrades": {
+   "n": 3,
+   "median_ms": 8.05,
+   "p95_ms": 8.05
+  }
+ },
+ "detector": {
+  "measured": true,
+  "split": "test",
+  "images": 13,
+  "precision": 0.28,
+  "recall": 0.471,
+  "f1": 0.351,
+  "mAP50": 0.387,
+  "mAP50_95": 0.277,
+  "ms_per_image": {
+   "preprocess": 6.5,
+   "inference": 164.9,
+   "loss": 0.0,
+   "postprocess": 44.1
+  },
+  "per_class": {
+   "air_defense": {
+    "precision": 0.217,
+    "recall": 0.404,
+    "f1": 0.282,
+    "mAP50": 0.26,
+    "mAP50_95": 0.211
+   },
+   "air_sweeper": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mAP50": 0.032,
+    "mAP50_95": 0.018
+   },
+   "bomb_tower": {
+    "precision": 0.19,
+    "recall": 0.346,
+    "f1": 0.246,
+    "mAP50": 0.195,
+    "mAP50_95": 0.154
+   },
+   "cannon": {
+    "precision": 0.393,
+    "recall": 0.846,
+    "f1": 0.537,
+    "mAP50": 0.705,
+    "mAP50_95": 0.522
+   },
+   "clan_castle": {
+    "precision": 0.325,
+    "recall": 0.154,
+    "f1": 0.209,
+    "mAP50": 0.125,
+    "mAP50_95": 0.073
+   },
+   "eagle_artillery": {
+    "precision": 0.188,
+    "recall": 0.154,
+    "f1": 0.169,
+    "mAP50": 0.224,
+    "mAP50_95": 0.137
+   },
+   "hero_pad": {
+    "precision": 0.376,
+    "recall": 0.442,
+    "f1": 0.406,
+    "mAP50": 0.364,
+    "mAP50_95": 0.187
+   },
+   "inferno_tower": {
+    "precision": 0.271,
+    "recall": 1.0,
+    "f1": 0.427,
+    "mAP50": 0.755,
+    "mAP50_95": 0.537
+   },
+   "mortar": {
+    "precision": 0.295,
+    "recall": 0.894,
+    "f1": 0.444,
+    "mAP50": 0.592,
+    "mAP50_95": 0.472
+   },
+   "scattershot": {
+    "precision": 0.033,
+    "recall": 0.038,
+    "f1": 0.036,
+    "mAP50": 0.051,
+    "mAP50_95": 0.035
+   },
+   "town_hall": {
+    "precision": 0.663,
+    "recall": 0.923,
+    "f1": 0.772,
+    "mAP50": 0.944,
+    "mAP50_95": 0.641
+   },
+   "wizard_tower": {
+    "precision": 0.442,
+    "recall": 0.598,
+    "f1": 0.509,
+    "mAP50": 0.526,
+    "mAP50_95": 0.415
+   },
+   "x_bow": {
+    "precision": 0.247,
+    "recall": 0.327,
+    "f1": 0.281,
+    "mAP50": 0.265,
+    "mAP50_95": 0.192
+   }
+  }
+ }
+}

@@ -116,6 +116,6 @@ def rejudge(bus, rules, run_id, image, changed: set) -> tuple[list, list]:
             continue
         vote, provider = votes.get(c.id, (None, None))
         v = gate.judge(c, vote, provider, cause="player correction")
-        bus.emit(run_id, "gate.verdict", "reviewer", _verdict_payload(v), record=("verdict", v, v.id))
+        bus.emit(run_id, "gate.verdict", "reviewer", _verdict_payload(v, facts), record=("verdict", v, v.id))
         out.append({"claim": c.id, "result": v.result, "reason": v.reason})
     return out, flips
