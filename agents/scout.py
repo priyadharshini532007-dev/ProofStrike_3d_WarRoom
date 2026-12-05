@@ -85,32 +85,11 @@ def run_scout(bus, run_id: str, image_bytes: bytes, dets: list[dict], model_name
     bus.emit(run_id, "agent.progress", "scout", {"agent": "scout", "stage": "thresholds", "fraction": 0.25})
 
     # -- 2. VLM cross-check (can only downgrade)
-    note = None
-    if crosscheck is not None:
-        cc = crosscheck(image_bytes, placed)
-        if cc.ran:
-            for i, r in cc.results.items():
-                if not r["agree"] and placed[i]["status"] == "accepted":
-                    placed[i]["status"] = "confirm"
-                    placed[i]["vlm"] = r["vlm_cls"]
-            note = f"cross-check by {cc.model}"
-        else:
-            note = cc.error
-    else:
-        note = "cross-check not configured"
+    note = _crosscheck(crosscheck, image_bytes, placed)
     bus.emit(run_id, "agent.progress", "scout", {"agent": "scout", "stage": "crosscheck", "fraction": 0.45})
 
     # -- 3. grid fit
-    sizes = {}
-    for d in placed:
-        n, _, _ = rules.footprint_of(asset_of(d["cls"]))
-        sizes[d["cls"]] = int(n or 3)
-    if taps:
-        fit = G.two_tap(*taps)
-    else:
-        fit = G.auto_fit(placed, sizes)
-        if fit is None or fit.score < G.FIT_MIN:
-            raise NeedTwoTap(f"grid fit score {0 if fit is None else fit.score:.2f} is below {G.FIT_MIN}")
+    sizes, fit = _grid(placed, rules, taps)
     bus.emit(run_id, "agent.progress", "scout", {"agent": "scout", "stage": "grid_fit", "fraction": 0.6})
 
     # -- 4. facts (ledger lines first)
@@ -133,19 +112,7 @@ def run_scout(bus, run_id: str, image_bytes: bytes, dets: list[dict], model_name
         payload_facts.append(pf)
 
     # -- 5. count check
-    counts = {}
-    for f in facts:
-        if f.status in ("accepted", "confirm"):
-            counts[f.subject] = counts.get(f.subject, 0) + 1
-    warnings, short = [], False
-    for cls in COUNT_CHECKED:
-        mx, rid, status = rules.max_count(cls, th_level)
-        if mx is None:
-            continue
-        got = counts.get(cls, 0)
-        if got != mx:
-            warnings.append({"cls": cls, "detected": got, "expected_max": int(mx)})
-            short = short or got < mx
+    warnings, short = _count_check(facts, rules, th_level)
 
     grid_fit = {"score": round(float(fit.score), 4), "method": fit.method}
     bus.emit(run_id, "scout.detection_done", "scout",
@@ -161,6 +128,61 @@ def run_scout(bus, run_id: str, image_bytes: bytes, dets: list[dict], model_name
              record=("ranges", {"rings": rings, "rules_hash": rules.hash}, None))
 
     # -- 7. threat list as typed claims for the Tactician
+    claims = _threat_claims(bus, run_id, facts, ids)
+
+    bus.emit(run_id, "agent.done", "scout", {"agent": "scout", "outputs": len(facts) + len(claims)},
+             record=("run", {"agent_done": "scout", "facts": len(facts), "claims": len(claims)}, None))
+    return ScoutResult(image_hash, facts, hidden, grid_fit, warnings, short, claims, note)
+
+
+def _crosscheck(crosscheck, image_bytes: bytes, placed: list[dict]) -> str | None:
+    """The optional VLM cross-check: it can only downgrade an accepted detection to confirm, never upgrade one."""
+    if crosscheck is None:
+        return "cross-check not configured"
+    cc = crosscheck(image_bytes, placed)
+    if not cc.ran:
+        return cc.error
+    for i, r in cc.results.items():
+        if not r["agree"] and placed[i]["status"] == "accepted":
+            placed[i]["status"] = "confirm"
+            placed[i]["vlm"] = r["vlm_cls"]
+    return f"cross-check by {cc.model}"
+
+
+def _grid(placed: list[dict], rules, taps):
+    """Footprint sizes from the Rules Pack and the grid fit: two taps, or the automatic lattice fit (or NeedTwoTap)."""
+    sizes = {}
+    for d in placed:
+        n, _, _ = rules.footprint_of(asset_of(d["cls"]))
+        sizes[d["cls"]] = int(n or 3)
+    if taps:
+        return sizes, G.two_tap(*taps)
+    fit = G.auto_fit(placed, sizes)
+    if fit is None or fit.score < G.FIT_MIN:
+        raise NeedTwoTap(f"grid fit score {0 if fit is None else fit.score:.2f} is below {G.FIT_MIN}")
+    return sizes, fit
+
+
+def _count_check(facts: list[Fact], rules, th_level: int) -> tuple[list[dict], bool]:
+    """Detected counts against the sourced maximum for this hall level; `short` means fewer seen than can exist."""
+    counts: dict[str, int] = {}
+    for f in facts:
+        if f.status in ("accepted", "confirm"):
+            counts[f.subject] = counts.get(f.subject, 0) + 1
+    warnings, short = [], False
+    for cls in COUNT_CHECKED:
+        mx, _rid, _status = rules.max_count(cls, th_level)
+        if mx is None:
+            continue
+        got = counts.get(cls, 0)
+        if got != mx:
+            warnings.append({"cls": cls, "detected": got, "expected_max": int(mx)})
+            short = short or got < mx
+    return warnings, short
+
+
+def _threat_claims(bus, run_id: str, facts: list[Fact], ids: RunIds) -> list[Claim]:
+    """The threat list as typed count claims for the Tactician, citing only accepted facts."""
     claims = []
     for cls in THREATS:
         cited = [f.id for f in facts if f.subject == cls and f.status == "accepted"]
@@ -170,10 +192,7 @@ def run_scout(bus, run_id: str, image_bytes: bytes, dets: list[dict], model_name
                   cites=cited, text=f"{len(cited)} {cls.replace('_', ' ')} detected (accepted)")
         bus.emit(run_id, "tactician.claim", "scout", _claim_payload(c), record=("claim", c, c.id))
         claims.append(c)
-
-    bus.emit(run_id, "agent.done", "scout", {"agent": "scout", "outputs": len(facts) + len(claims)},
-             record=("run", {"agent_done": "scout", "facts": len(facts), "claims": len(claims)}, None))
-    return ScoutResult(image_hash, facts, hidden, grid_fit, warnings, short, claims, note)
+    return claims
 
 
 def _claim_payload(c: Claim) -> dict:

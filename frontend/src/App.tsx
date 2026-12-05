@@ -284,9 +284,11 @@ export default function App() {
           <div className="cover-note">3D running slowly. <button onClick={() => { setQuality("low"); setLowFps(false); }}>Lower quality</button></div>
         )}
         {toast && <Notice className="cover-note" tone="bad" onClose={() => setToast(null)}>{toast}</Notice>}
-        <div id="upload" tabIndex={-1} className="upload-anchor" />
-        <Dock onStarted={(id, url) => followLive(id, url || null)} onOpenRun={(id) => followLive(id, null)} busy={busy} health={health} needTaps={needTaps}
-          replays={replays} onReplay={playReplay} />
+        <main className="cover-main" aria-label="Analyse a base">
+          <div id="upload" tabIndex={-1} className="upload-anchor" />
+          <Dock onStarted={(id, url) => followLive(id, url || null)} onOpenRun={(id) => followLive(id, null)} busy={busy} health={health} needTaps={needTaps}
+            replays={replays} onReplay={playReplay} />
+        </main>
         <footer className="cover-foot">{DISCLAIMER}</footer>
       </div>
       <ProfileDialog />

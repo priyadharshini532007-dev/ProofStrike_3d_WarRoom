@@ -174,6 +174,30 @@ class EventBus:
 
 # ---------------------------------------------------------------- HTTP routes
 
+async def live_events(bus: EventBus, request: Request, q: asyncio.Queue, run_id: str | None, after: int, pid: str):
+    """Server-sent events: one run's missed events first, then live ones, with heartbeats; runs of other profiles skipped."""
+    try:
+        yield ": connected\n\n"
+        last = None
+        if run_id is not None:                    # replay what was missed, then go live (gap-free)
+            for env in bus.ledger.events(run_id, after):
+                yield sse_format(env)
+            last = bus.ledger.last_event_seq(run_id)
+        while not await request.is_disconnected():
+            try:
+                env = await asyncio.wait_for(q.get(), timeout=HEARTBEAT_S)
+            except TimeoutError:
+                yield f": hb {now_iso()}\n\n"
+                continue
+            if run_id is None and owner_of(bus.ledger, env["run_id"]) not in (None, pid):
+                continue                          # the all-runs stream carries only runs this profile may read
+            if last is not None and env["run_id"] == run_id and env["seq"] <= last:
+                continue                          # already sent during catch-up
+            yield sse_format(env)
+    finally:
+        bus.unsubscribe(q)
+
+
 def make_router(bus: EventBus, require_profile) -> APIRouter:
     router = APIRouter()
 
@@ -186,32 +210,7 @@ def make_router(bus: EventBus, require_profile) -> APIRouter:
             require_owner(bus.ledger, run_id, prof)
         q = bus.subscribe(run_id)
 
-        async def gen():
-            try:
-                yield ": connected\n\n"
-                if run_id is not None:            # replay what was missed, then go live (gap-free)
-                    for env in bus.ledger.events(run_id, after):
-                        yield sse_format(env)
-                    last = bus.ledger.last_event_seq(run_id)
-                else:
-                    last = None
-                while True:
-                    if await request.is_disconnected():
-                        break
-                    try:
-                        env = await asyncio.wait_for(q.get(), timeout=HEARTBEAT_S)
-                    except TimeoutError:
-                        yield f": hb {now_iso()}\n\n"
-                        continue
-                    if run_id is None and owner_of(bus.ledger, env["run_id"]) not in (None, prof["id"]):
-                        continue                  # the all-runs stream carries only runs this profile may read
-                    if last is not None and env["run_id"] == run_id and env["seq"] <= last:
-                        continue                  # already sent during catch-up
-                    yield sse_format(env)
-            finally:
-                bus.unsubscribe(q)
-
-        return StreamingResponse(gen(), media_type="text/event-stream",
+        return StreamingResponse(live_events(bus, request, q, run_id, after, prof["id"]), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @router.get("/runs")

@@ -34,3 +34,7 @@ store/session.key
 frontend/coverage/
 coverage.xml
 .coverage
+
+# Playwright browser test output (no screenshots are kept)
+frontend/e2e-results/
+frontend/playwright-report/

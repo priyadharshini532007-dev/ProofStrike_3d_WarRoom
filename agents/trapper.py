@@ -48,11 +48,8 @@ def _dist(a, b) -> float:
     return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
 
 
-def predict(facts: list[dict], max_zones: int = MAX_ZONES) -> dict:
-    base = _base(facts)
-    if len(base) < MIN_BUILDINGS:
-        return {"zones": [], "evidence_level": "insufficient", "method": METHOD,
-                "note": f"Only {len(base)} placed building(s): at least {MIN_BUILDINGS} are needed. " + NOTE}
+def _owners(base: list[dict]) -> dict[tuple[int, int], str]:
+    """Every tile a placed building covers -> that building's fact id."""
     owner: dict[tuple[int, int], str] = {}
     for f in base:
         d = f["detection"]
@@ -60,6 +57,41 @@ def predict(facts: list[dict], max_zones: int = MAX_ZONES) -> dict:
         for dx in range(size):
             for dy in range(size):
                 owner[(d["tile"][0] + dx, d["tile"][1] + dy)] = f["id"]
+    return owner
+
+
+def _hits(owner: dict, x: int, y: int) -> list[str]:
+    """The first building met in each of the eight directions within REACH tiles of an empty tile."""
+    hits = []
+    for dx, dy in DIRS:
+        for step in range(1, REACH + 1):
+            o = owner.get((x + dx * step, y + dy * step))
+            if o:
+                hits.append(o)
+                break
+    return hits
+
+
+def _zone(n: int, score: float, x: int, y: int, enclosure: float, core_pull: float, guard_pull: float,
+          hits: list[str], near: dict | None, core_id: str | None) -> dict:
+    """One inferred zone with the facts and reasons behind its score; never marked observed."""
+    evidence = sorted(set(hits) | ({near["id"]} if near and guard_pull else set()))
+    reasons = [f"empty pocket with buildings on {round(enclosure * 8)} of 8 sides"]
+    if core_pull > 0.5:
+        reasons.append(f"close to the {'Town Hall ' + core_id if core_id else 'middle of the base'}")
+    if near and guard_pull > 0.3:
+        reasons.append(f"next to a defence ({near['id']})")
+    return {"id": f"Z-{n:02d}", "tile": [x, y], "score": round(score, 3),
+            "level": "high" if score >= 0.7 else "medium" if score >= 0.55 else "low",
+            "status": "inferred", "evidence": evidence[:8], "reasons": reasons}
+
+
+def predict(facts: list[dict], max_zones: int = MAX_ZONES) -> dict:
+    base = _base(facts)
+    if len(base) < MIN_BUILDINGS:
+        return {"zones": [], "evidence_level": "insufficient", "method": METHOD,
+                "note": f"Only {len(base)} placed building(s): at least {MIN_BUILDINGS} are needed. " + NOTE}
+    owner = _owners(base)
     xs, ys = [t[0] for t in owner], [t[1] for t in owner]
     hall = next((f for f in base if f["detection"]["cls"] == "town_hall"), None)
     core = _centre(hall) if hall else ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
@@ -72,13 +104,7 @@ def predict(facts: list[dict], max_zones: int = MAX_ZONES) -> dict:
         for y in range(max(0, min(ys)), min(G.TILES, max(ys) + 1)):
             if (x, y) in owner:
                 continue
-            hits = []
-            for dx, dy in DIRS:
-                for step in range(1, REACH + 1):
-                    o = owner.get((x + dx * step, y + dy * step))
-                    if o:
-                        hits.append(o)
-                        break
+            hits = _hits(owner, x, y)
             enclosure = len(hits) / len(DIRS)
             if enclosure < MIN_ENCLOSURE:
                 continue
@@ -93,15 +119,7 @@ def predict(facts: list[dict], max_zones: int = MAX_ZONES) -> dict:
     for score, x, y, enclosure, core_pull, guard_pull, hits, near in sorted(scored, key=lambda r: (-r[0], r[1], r[2])):
         if any(_dist((x, y), z["tile"]) < SPACING for z in zones):
             continue
-        evidence = sorted(set(hits) | ({near["id"]} if near and guard_pull else set()))
-        reasons = [f"empty pocket with buildings on {round(enclosure * 8)} of 8 sides"]
-        if core_pull > 0.5:
-            reasons.append(f"close to the {'Town Hall ' + core_id if core_id else 'middle of the base'}")
-        if near and guard_pull > 0.3:
-            reasons.append(f"next to a defence ({near['id']})")
-        zones.append({"id": f"Z-{len(zones) + 1:02d}", "tile": [x, y], "score": round(score, 3),
-                      "level": "high" if score >= 0.7 else "medium" if score >= 0.55 else "low",
-                      "status": "inferred", "evidence": evidence[:8], "reasons": reasons})
+        zones.append(_zone(len(zones) + 1, score, x, y, enclosure, core_pull, guard_pull, hits, near, core_id))
         if len(zones) >= max_zones:
             break
     return {"zones": zones, "evidence_level": "heuristic" if zones else "insufficient", "method": METHOD,

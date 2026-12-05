@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { api, type KbCoverage, type KbLookup } from "../api";
 import { ProfileChip } from "./ProfileChip";
+import SkipLink from "./SkipLink";
 
 export default function KnowledgePage({ onExit }: { onExit: () => void }) {
   const [kb, setKb] = useState<Awaited<ReturnType<typeof api.kb>> | null>(null);
@@ -20,12 +21,14 @@ export default function KnowledgePage({ onExit }: { onExit: () => void }) {
   const show = (c: KbCoverage["chapters"][number]) => c.topics.filter((t) => filter === "all" || (filter === "sourced" ? t.status !== "unknown" : t.status === "unknown"));
   return (
     <div className="kbpage">
+      <SkipLink />
       <header className="wh">
         <button className="back" onClick={onExit}>← Back to the war room</button>
         <div className="brand"><b>PROOFSTRIKE</b> <span>Knowledge base</span></div>
         <a className="wlink" href="#/worlds">Simulation worlds</a>
         <ProfileChip />
       </header>
+      <main id="main" tabIndex={-1}>
       {err && <div className="banner bad">{err}</div>}
       <section className="kb-look panel">
         <h3>Look up a rule</h3>
@@ -67,6 +70,7 @@ export default function KnowledgePage({ onExit }: { onExit: () => void }) {
           })}
         </section>
       )}
+      </main>
       <footer>This material is unofficial and is not endorsed by Supercell.</footer>
     </div>
   );

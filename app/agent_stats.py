@@ -25,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.ownership import owners, visible
 from core.ledger import Ledger, now_iso
@@ -238,10 +238,10 @@ class Record:
     claim_agent: dict[str, str]
 
     @classmethod
-    def load(cls, ledger: Ledger, profile_id: str | None) -> Record:
+    def load(cls, ledger: Ledger, profile_id: str | None, signed_in: bool = True) -> Record:
         owned = owners(ledger) if profile_id else {}                # a profile sees only the runs it may read
         runs = {r["run_id"]: r for r in ledger.runs()
-                if r.get("mode") in (None, "live") and (not profile_id or visible(owned, r["run_id"], profile_id))}
+                if signed_in and r.get("mode") in (None, "live") and (not profile_id or visible(owned, r["run_id"], profile_id))}
         events = [e for rid in runs for e in ledger.events(rid)]
         verdict = {r["claim_id"]: r["result"] for r in ledger.db.execute("SELECT run_id, claim_id, result FROM verdicts ORDER BY seq")
                    if r["run_id"] in runs}
@@ -409,27 +409,40 @@ def _profile(key: str, rec: Record, evs: list[dict], detector_eval: Path) -> dic
             "workspace": workspace}
 
 
-def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL, profile_id: str | None = None) -> dict:
-    rec = Record.load(ledger, profile_id)
+def profiles(ledger: Ledger, detector_eval: Path = DETECTOR_EVAL, profile_id: str | None = None,
+             signed_in: bool = True) -> dict:
+    """signed_in=False: what each agent is and does, with no run counted (nobody's runs are shown)."""
+    rec = Record.load(ledger, profile_id, signed_in)
     by_agent: dict[str, list[dict]] = {k: [] for k in AGENT_KEYS}
     for e in rec.events:
         if e.get("agent") in by_agent:
             by_agent[e["agent"]].append(e)
     agents = {key: _profile(key, rec, by_agent[key], detector_eval) for key in AGENT_KEYS}
-    return {"generated_at": now_iso(), "runs": len(rec.runs), "agents": agents}
+    return {"generated_at": now_iso(), "runs": len(rec.runs), "signed_in": signed_in, "agents": agents}
 
 
 def make_router(ledger: Ledger, require_profile) -> APIRouter:
+    """Anyone may read what the agents are; only a signed-in profile sees their work, and only on its own runs."""
     router = APIRouter()
 
+    def maybe_profile(request: Request) -> dict | None:
+        try:
+            return require_profile(request)
+        except HTTPException:
+            return None
+
+    def view(prof: dict | None) -> dict:
+        return profiles(ledger, profile_id=prof["id"]) if prof else profiles(ledger, signed_in=False)
+
     @router.get("/agents")
-    def all_agents(prof: dict = Depends(require_profile)):
-        return profiles(ledger, profile_id=prof["id"])
+    def all_agents(prof: dict | None = Depends(maybe_profile)):
+        return view(prof)
 
     @router.get("/agents/{key}")
-    def one_agent(key: str, prof: dict = Depends(require_profile)):
+    def one_agent(key: str, prof: dict | None = Depends(maybe_profile)):
         if key not in AGENT_KEYS:
             raise HTTPException(404, "unknown agent")
-        return profiles(ledger, profile_id=prof["id"])["agents"][key]
+        out = view(prof)
+        return {**out["agents"][key], "signed_in": out["signed_in"]}
 
     return router

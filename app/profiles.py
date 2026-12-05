@@ -172,54 +172,64 @@ def judge_place(exp: dict, est: ST.Estimator | None = None) -> dict:
             "confidence_basis": "share of the 8 reference attacks (2 armies x 4 sides) that moved the same way as the verdict"}
 
 
-def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
-    router = APIRouter()
-    db = ledger.db
-    db.executescript(SQL)
-    columns = {r["name"] for r in db.execute("PRAGMA table_info(profiles)")}
-    if "pass_hash" not in columns:
-        db.execute("ALTER TABLE profiles ADD COLUMN pass_hash TEXT")           # profiles made before passphrases
-    if "session_gen" not in columns:
-        db.execute("ALTER TABLE profiles ADD COLUMN session_gen INTEGER NOT NULL DEFAULT 0")
-    db.commit()
-    failures: dict[str, deque] = defaultdict(deque)
-    secret = load_secret(store_dir)
-    est = ST.Estimator(db)
+WORLD_COLS = ("id", "profile_id", "name", "role", "source", "state", "created_at", "created_unix", "updated_at")
+PROFILE_COLS = ("id", "name", "player_tag", "created_at")
 
-    def current(request: Request) -> dict | None:
-        token = unsign(secret, request.cookies.get(COOKIE, ""))
+
+class ProfileStore:
+    """Profiles, passphrases, sessions and worlds in the ledger's database. The routes in make_router only call these."""
+
+    def __init__(self, ledger, store_dir: Path):
+        self.ledger, self.db = ledger, ledger.db
+        self.db.executescript(SQL)
+        columns = {r["name"] for r in self.db.execute("PRAGMA table_info(profiles)")}
+        if "pass_hash" not in columns:
+            self.db.execute("ALTER TABLE profiles ADD COLUMN pass_hash TEXT")           # profiles made before passphrases
+        if "session_gen" not in columns:
+            self.db.execute("ALTER TABLE profiles ADD COLUMN session_gen INTEGER NOT NULL DEFAULT 0")
+        self.db.commit()
+        self.failures: dict[str, deque] = defaultdict(deque)
+        self.secret = load_secret(store_dir)
+        self.est = ST.Estimator(self.db)
+
+    # ---------------------------------------------------------------- sessions
+    def current(self, request: Request) -> dict | None:
+        token = unsign(self.secret, request.cookies.get(COOKIE, ""))
         if not token:
             return None
-        r = db.execute("SELECT id, name, player_tag, created_at FROM profiles WHERE id=? AND session_gen=?", token).fetchone()
-        return dict(zip(("id", "name", "player_tag", "created_at"), r)) if r else None      # signed out since: refused
+        r = self.db.execute("SELECT id, name, player_tag, created_at FROM profiles WHERE id=? AND session_gen=?", token).fetchone()
+        return dict(zip(PROFILE_COLS, r)) if r else None              # signed out since: refused
 
-    def require_profile(request: Request) -> dict:
-        p = current(request)
+    def require_profile(self, request: Request) -> dict:
+        p = self.current(request)
         if not p:
             raise HTTPException(401, "sign in with a local profile first (POST /api/session)")
         return p
 
-    # ------------------------------------------------------------------ profiles and sessions
-    @router.get("/profiles")
-    def profiles():
-        rows = db.execute("SELECT id, name, created_at, pass_hash FROM profiles ORDER BY created_at").fetchall()
-        return {"profiles": [{"id": r[0], "name": r[1], "created_at": r[2], "has_passphrase": bool(r[3])} for r in rows]}
+    def by_id(self, pid: str) -> dict:
+        return dict(zip(PROFILE_COLS, self.db.execute("SELECT id, name, player_tag, created_at FROM profiles WHERE id=?",
+                                                      (pid,)).fetchone()))
 
+    def listing(self) -> list[dict]:
+        rows = self.db.execute("SELECT id, name, created_at, pass_hash FROM profiles ORDER BY created_at").fetchall()
+        return [{"id": r[0], "name": r[1], "created_at": r[2], "has_passphrase": bool(r[3])} for r in rows]
+
+    @staticmethod
     def long_enough(passphrase: str) -> str:
         if len(passphrase) < MIN_PASSPHRASE:
             raise HTTPException(422, f"choose a passphrase of at least {MIN_PASSPHRASE} characters "
                                      "(for this app only: never your game password)")
         return hash_passphrase(passphrase)
 
-    def authenticate(pid: str, passphrase: str) -> None:
-        r = db.execute("SELECT pass_hash FROM profiles WHERE id=?", (pid,)).fetchone()
+    def authenticate(self, pid: str, passphrase: str) -> None:
+        r = self.db.execute("SELECT pass_hash FROM profiles WHERE id=?", (pid,)).fetchone()
         if not r:
             raise HTTPException(404, "unknown profile")
         if not r[0]:                    # made before passphrases existed: the next sign-in sets one
-            db.execute("UPDATE profiles SET pass_hash=? WHERE id=?", (long_enough(passphrase), pid))
-            db.commit()
+            self.db.execute("UPDATE profiles SET pass_hash=? WHERE id=?", (self.long_enough(passphrase), pid))
+            self.db.commit()
             return
-        recent, now = failures[pid], time.monotonic()
+        recent, now = self.failures[pid], time.monotonic()
         while recent and now - recent[0] > 60:
             recent.popleft()
         if len(recent) >= MAX_FAILURES:
@@ -229,169 +239,203 @@ def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
             raise HTTPException(401, "wrong passphrase")
         recent.clear()
 
-    @router.post("/session")
-    def login(req: SessionReq, request: Request, response: Response):
+    def create(self, req: SessionReq) -> str:
+        if not req.name or not req.name.strip():
+            raise HTTPException(422, "a profile needs a name")
+        tag = (req.player_tag or "").strip().upper() or None
+        if tag and not TAG_RE.match(tag):
+            raise HTTPException(422, "player tag must look like #2PP (letters 0289PYLQGRJCUV); it is only a reference")
+        stored = self.long_enough(req.passphrase)
+        pid = f"P-{uuid.uuid4().hex[:10]}"
+        body = {"id": pid, "name": req.name.strip(), "player_tag": tag, "created_at": _now()}
+        self.db.execute("INSERT INTO profiles(id, name, player_tag, created_at, pass_hash) VALUES (?,?,?,?,?)",
+                        (pid, body["name"], tag, body["created_at"], stored))
+        self.db.commit()
+        self.ledger.append("profile", body, ref=pid)
+        return pid
+
+    def sign_in(self, req: SessionReq, request: Request, response: Response) -> dict:
         if req.profile_id:
-            authenticate(req.profile_id, req.passphrase)
+            self.authenticate(req.profile_id, req.passphrase)
             pid = req.profile_id
         else:
-            if not req.name or not req.name.strip():
-                raise HTTPException(422, "a profile needs a name")
-            tag = (req.player_tag or "").strip().upper() or None
-            if tag and not TAG_RE.match(tag):
-                raise HTTPException(422, "player tag must look like #2PP (letters 0289PYLQGRJCUV); it is only a reference")
-            stored = long_enough(req.passphrase)
-            pid = f"P-{uuid.uuid4().hex[:10]}"
-            body = {"id": pid, "name": req.name.strip(), "player_tag": tag, "created_at": _now()}
-            db.execute("INSERT INTO profiles(id, name, player_tag, created_at, pass_hash) VALUES (?,?,?,?,?)",
-                       (pid, body["name"], tag, body["created_at"], stored))
-            db.commit()
-            ledger.append("profile", body, ref=pid)
+            pid = self.create(req)
         secure = request.url.scheme == "https" or os.environ.get("PROOFSTRIKE_SECURE_COOKIES") == "1"   # Secure behind HTTPS
-        gen = db.execute("SELECT session_gen FROM profiles WHERE id=?", (pid,)).fetchone()[0]
-        response.set_cookie(COOKIE, sign(secret, pid, generation=gen), httponly=True, samesite="strict", secure=secure,
+        gen = self.db.execute("SELECT session_gen FROM profiles WHERE id=?", (pid,)).fetchone()[0]
+        response.set_cookie(COOKIE, sign(self.secret, pid, generation=gen), httponly=True, samesite="strict", secure=secure,
                             max_age=SESSION_DAYS * 86400)
-        return {"profile": current_by_id(pid)}
+        return {"profile": self.by_id(pid)}
 
-    def current_by_id(pid):
-        r = db.execute("SELECT id, name, player_tag, created_at FROM profiles WHERE id=?", (pid,)).fetchone()
-        return dict(zip(("id", "name", "player_tag", "created_at"), r))
-
-    @router.get("/session")
-    def session(request: Request):
-        p = current(request)
-        if not p:
-            raise HTTPException(401, "not signed in")
-        return {"profile": p}
-
-    @router.delete("/session")
-    def logout(request: Request, response: Response):
+    def sign_out(self, request: Request, response: Response) -> dict:
         """Sign out on every device: a copied or stolen cookie stops working too."""
-        p = current(request)
+        p = self.current(request)
         if p:
-            db.execute("UPDATE profiles SET session_gen = session_gen + 1 WHERE id=?", (p["id"],))
-            db.commit()
+            self.db.execute("UPDATE profiles SET session_gen = session_gen + 1 WHERE id=?", (p["id"],))
+            self.db.commit()
         response.delete_cookie(COOKIE)
         return {"ok": True}
 
-    # ------------------------------------------------------------------ worlds
-    def load_world(wid: str, prof: dict) -> dict:
-        r = db.execute("SELECT id, profile_id, name, role, source, state, created_at, created_unix, updated_at FROM worlds WHERE id=?",
-                       (wid,)).fetchone()
+    # ---------------------------------------------------------------- worlds
+    def load_world(self, wid: str, prof: dict) -> dict:
+        r = self.db.execute(f"SELECT {', '.join(WORLD_COLS)} FROM worlds WHERE id=?", (wid,)).fetchone()  # noqa: S608 - fixed column names
         if not r:
             raise HTTPException(404, "unknown world")
-        w = dict(zip(("id", "profile_id", "name", "role", "source", "state", "created_at", "created_unix", "updated_at"), r))
+        w = dict(zip(WORLD_COLS, r))
         if w["profile_id"] != prof["id"]:
             raise HTTPException(403, "this world belongs to another profile")
         w["state"] = json.loads(w["state"])
         w["now"] = round(time.time() - w["created_unix"], 1)          # game clock: seconds since the world was made
         return w
 
-    def save(w: dict):
-        db.execute("UPDATE worlds SET state=?, updated_at=? WHERE id=?", (json.dumps(w["state"]), _now(), w["id"]))
-        db.commit()
+    def save(self, w: dict) -> None:
+        self.db.execute("UPDATE worlds SET state=?, updated_at=? WHERE id=?", (json.dumps(w["state"]), _now(), w["id"]))
+        self.db.commit()
 
+    @staticmethod
     def summary(w: dict) -> dict:
         b = w["state"]
         return {"id": w["id"], "name": w["name"], "role": w["role"], "source": w["source"], "updated_at": w["updated_at"],
                 "buildings": len(b["buildings"]), "hall": next((x["level"] for x in b["buildings"] if x["kind"] == "hall"), None)}
 
-    @router.get("/worlds")
-    def worlds(prof: dict = Depends(require_profile)):
-        rows = db.execute("SELECT id FROM worlds WHERE profile_id=? ORDER BY created_at", (prof["id"],)).fetchall()
-        return {"worlds": [summary(load_world(r[0], prof)) for r in rows]}
+    def worlds(self, prof: dict) -> dict:
+        rows = self.db.execute("SELECT id FROM worlds WHERE profile_id=? ORDER BY created_at", (prof["id"],)).fetchall()
+        return {"worlds": [self.summary(self.load_world(r[0], prof)) for r in rows]}
 
-    @router.post("/worlds")
-    def create_world(req: WorldReq, prof: dict = Depends(require_profile)):
-        note = None
+    def _base(self, req: WorldReq, prof: dict) -> tuple[dict, str | None]:
         if req.source == "starter":
-            base = E.call("starter")["base"]
-        elif req.source == "plan":
+            return E.call("starter")["base"], None
+        if req.source == "plan":
             r = E.call("plan_base", hall=req.hall, style=req.style)
-            base, note = r["base"], r["note"]
-        else:
-            if not req.run_id:
-                raise HTTPException(422, "source run needs run_id")
-            require_owner(ledger, req.run_id, prof)
-            facts = ledger.facts(req.run_id, prefix="B-")
-            if not facts:
-                raise HTTPException(404, "that run has no base facts")
-            r = ST.base_from_facts(facts, req.th)
-            base, note = r["base"], r["note"]
+            return r["base"], r["note"]
+        if not req.run_id:
+            raise HTTPException(422, "source run needs run_id")
+        require_owner(self.ledger, req.run_id, prof)
+        facts = self.ledger.facts(req.run_id, prefix="B-")
+        if not facts:
+            raise HTTPException(404, "that run has no base facts")
+        r = ST.base_from_facts(facts, req.th)
+        return r["base"], r["note"]
+
+    def create_world(self, req: WorldReq, prof: dict) -> dict:
+        base, note = self._base(req, prof)
         base["owner"] = "player" if req.role == "player" else "rival"
         if req.role == "player" and req.source != "starter":
             base["gold"], base["mana"] = max(base.get("gold", 0), 3000), max(base.get("mana", 0), 3000)
-        wid = f"W-{uuid.uuid4().hex[:10]}"
-        now = _now()
-        db.execute("INSERT INTO worlds(id, profile_id, name, role, source, state, created_at, created_unix, updated_at) "
-                   "VALUES (?,?,?,?,?,?,?,?,?)", (wid, prof["id"], req.name, req.role, req.source, json.dumps(base), now,
-                                                  time.time(), now))
-        db.commit()
-        line = ledger.append("world", {"world": wid, "profile": prof["id"], "created": {"role": req.role, "source": req.source,
-                                       "hall": req.hall, "run_id": req.run_id}, "buildings": len(base["buildings"])}, ref=wid)
-        return {"world": summary(load_world(wid, prof)), "note": note, "ledger_hash": line["hash"]}
+        wid, now = f"W-{uuid.uuid4().hex[:10]}", _now()
+        self.db.execute("INSERT INTO worlds(id, profile_id, name, role, source, state, created_at, created_unix, updated_at) "
+                        "VALUES (?,?,?,?,?,?,?,?,?)", (wid, prof["id"], req.name, req.role, req.source, json.dumps(base), now,
+                                                       time.time(), now))
+        self.db.commit()
+        line = self.ledger.append("world", {"world": wid, "profile": prof["id"],
+                                            "created": {"role": req.role, "source": req.source, "hall": req.hall, "run_id": req.run_id},
+                                            "buildings": len(base["buildings"])}, ref=wid)
+        return {"world": self.summary(self.load_world(wid, prof)), "note": note, "ledger_hash": line["hash"]}
 
-    @router.get("/worlds/{wid}")
-    def get_world(wid: str, prof: dict = Depends(require_profile)):
-        w = load_world(wid, prof)
-        cover = E.call("cover", base=w["state"])
-        limits = E.call("limits", base=w["state"], now=w["now"])["limits"]
-        return {**summary(w), "now": w["now"], "base": w["state"], "cover": cover, "limits": limits,
+    def world(self, wid: str, prof: dict) -> dict:
+        w = self.load_world(wid, prof)
+        return {**self.summary(w), "now": w["now"], "base": w["state"], "cover": E.call("cover", base=w["state"]),
+                "limits": E.call("limits", base=w["state"], now=w["now"])["limits"],
                 "note": "Proofstrike game model (original rules and stats)."}
 
-    @router.post("/worlds/{wid}/explain")
-    def explain(wid: str, req: PlaceReq, prof: dict = Depends(require_profile)):
-        w = load_world(wid, prof)
+    def explain(self, wid: str, req: PlaceReq, prof: dict) -> dict:
+        w = self.load_world(wid, prof)
         exp = E.call("explain_place", base=w["state"], kind=req.kind, x=req.x, y=req.y, now=w["now"])
-        return {"explanation": exp, **judge_place(exp, est)}
+        return {"explanation": exp, **judge_place(exp, self.est)}
 
-    @router.post("/worlds/{wid}/actions")
-    def act(wid: str, req: ActionReq, prof: dict = Depends(require_profile)):
-        w = load_world(wid, prof)
+    def act(self, wid: str, req: ActionReq, prof: dict) -> dict:
+        w = self.load_world(wid, prof)
         rationale, decision_hash = None, None
         if req.type == "place":
             if req.kind is None or req.x is None or req.y is None:
                 raise HTTPException(422, "place needs kind, x, y")
-            exp = E.call("explain_place", base=w["state"], kind=req.kind, x=req.x, y=req.y, now=w["now"])
-            rationale = {"explanation": exp, **judge_place(exp, est)}
-            line = ledger.append("decision", {"world": wid, "profile": prof["id"], "action": req.model_dump(),
-                                              "verdict": rationale["verdict"], "confidence": rationale["confidence"],
-                                              "opinions": rationale["opinions"]}, ref=wid)       # rationale FIRST
+            rationale = self.explain(wid, PlaceReq(kind=req.kind, x=req.x, y=req.y), prof)
+            line = self.ledger.append("decision", {"world": wid, "profile": prof["id"], "action": req.model_dump(),
+                                                   "verdict": rationale["verdict"], "confidence": rationale["confidence"],
+                                                   "opinions": rationale["opinions"]}, ref=wid)       # rationale FIRST
             decision_hash = line["hash"]
         r = E.call("apply", base=w["state"], action=req.model_dump(), now=w["now"])
-        body = {"world": wid, "action": req.model_dump(), "ok": r["ok"], "reason": r.get("reason"), "decision_hash": decision_hash}
-        line = ledger.append("world", body, ref=wid)
+        line = self.ledger.append("world", {"world": wid, "action": req.model_dump(), "ok": r["ok"], "reason": r.get("reason"),
+                                            "decision_hash": decision_hash}, ref=wid)
         if r["ok"]:
             w["state"] = r["base"]
-            save(w)
+            self.save(w)
         return {"ok": r["ok"], "reason": r.get("reason"), "rationale": rationale, "decision_hash": decision_hash,
-                "ledger_hash": line["hash"], "world": summary(w)}
+                "ledger_hash": line["hash"], "world": self.summary(w)}
 
-    @router.post("/worlds/{aid}/attack/{did}")
-    def attack(aid: str, did: str, prof: dict = Depends(require_profile)):
-        a, d = load_world(aid, prof), load_world(did, prof)
+    def attack(self, aid: str, did: str, prof: dict) -> dict:
+        a, d = self.load_world(aid, prof), self.load_world(did, prof)
         limits = E.call("limits", base=a["state"], now=a["now"])["limits"]
         feats = E.call("candidate_features", defender=d["state"], limits=limits)
-        cands = [{**c, "predicted_pct": est.predict(c)} for c in feats["candidates"]]
+        cands = sorted(({**c, "predicted_pct": self.est.predict(c)} for c in feats["candidates"]),
+                       key=lambda c: (-c["predicted_pct"], c["side_cover"]))
         if not cands:
             raise HTTPException(422, "the attacking world cannot field an army")
-        cands.sort(key=lambda c: (-c["predicted_pct"], c["side_cover"]))
         for i, c in enumerate(cands, 1):
             c["rank"] = i
         pick, msgs = ST.debate(cands)
         ver = ST.verify(pick, limits)
-        line = ledger.append("decision", {"attack": {"from": aid, "to": did}, "profile": prof["id"],
-                                          "pick": {k: pick[k] for k in ("style", "side", "predicted_pct")},
-                                          "debate": msgs, "verification": ver}, ref=did)      # rationale FIRST
+        line = self.ledger.append("decision", {"attack": {"from": aid, "to": did}, "profile": prof["id"],
+                                               "pick": {k: pick[k] for k in ("style", "side", "predicted_pct")},
+                                               "debate": msgs, "verification": ver}, ref=did)      # rationale FIRST
         if ver["result"] != "approved":
             return {"ok": False, "reason": ver["reason"], "debate": msgs, "decision_hash": line["hash"]}
         sim = ST.simulate(d["state"], pick)
-        o = est.learn(pick, sim["pct"], sim["stars"], run_id=None, source="simulation")
-        res = ledger.append("world", {"attack": {"from": aid, "to": did}, "result": {k: sim[k] for k in ("stars", "pct", "time_s")},
-                                      "predicted_pct": o["predicted_pct"], "decision_hash": line["hash"]}, ref=did)
+        o = self.est.learn(pick, sim["pct"], sim["stars"], run_id=None, source="simulation")
+        res = self.ledger.append("world", {"attack": {"from": aid, "to": did}, "result": {k: sim[k] for k in ("stars", "pct", "time_s")},
+                                           "predicted_pct": o["predicted_pct"], "decision_hash": line["hash"]}, ref=did)
         return {"ok": True, "pick": {k: pick[k] for k in ("style", "side", "predicted_pct", "side_cover", "housing", "spell_space")},
                 "candidates": [{k: c[k] for k in ("rank", "style", "side", "predicted_pct", "side_cover")} for c in cands],
                 "debate": msgs, "verification": ver, "simulation": sim, "outcome": o, "steps": pick["steps"][:400],
                 "army": pick["army"], "decision_hash": line["hash"], "ledger_hash": res["hash"]}
 
-    return router, require_profile
+
+def make_router(ledger, store_dir: Path) -> tuple[APIRouter, callable]:
+    """The /api routes for profiles, sessions and worlds, and the sign-in check every other router uses."""
+    store = ProfileStore(ledger, store_dir)
+    router = APIRouter()
+    signed_in = Depends(store.require_profile)
+
+    @router.get("/profiles")
+    def profiles():
+        return {"profiles": store.listing()}
+
+    @router.post("/session")
+    def login(req: SessionReq, request: Request, response: Response):
+        return store.sign_in(req, request, response)
+
+    @router.get("/session")
+    def session(request: Request):
+        p = store.current(request)
+        if not p:
+            raise HTTPException(401, "not signed in")
+        return {"profile": p}
+
+    @router.delete("/session")
+    def logout(request: Request, response: Response):
+        return store.sign_out(request, response)
+
+    @router.get("/worlds")
+    def worlds(prof: dict = signed_in):
+        return store.worlds(prof)
+
+    @router.post("/worlds")
+    def create_world(req: WorldReq, prof: dict = signed_in):
+        return store.create_world(req, prof)
+
+    @router.get("/worlds/{wid}")
+    def get_world(wid: str, prof: dict = signed_in):
+        return store.world(wid, prof)
+
+    @router.post("/worlds/{wid}/explain")
+    def explain(wid: str, req: PlaceReq, prof: dict = signed_in):
+        return store.explain(wid, req, prof)
+
+    @router.post("/worlds/{wid}/actions")
+    def act(wid: str, req: ActionReq, prof: dict = signed_in):
+        return store.act(wid, req, prof)
+
+    @router.post("/worlds/{aid}/attack/{did}")
+    def attack(aid: str, did: str, prof: dict = signed_in):
+        return store.attack(aid, did, prof)
+
+    return router, store.require_profile

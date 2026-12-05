@@ -110,8 +110,12 @@ def test_nobody_else_can_read_a_run(client):
     mine = [line for line in client.get("/api/ledger/lines").json()["lines"] if line.get("run_id") == run_id]
     assert mine
     client.delete("/api/session")
-    for url in [*reads, "/api/runs", "/api/ledger/lines", "/api/agents", "/api/strategy/model", "/prep"]:
+    for url in [*reads, "/api/runs", "/api/ledger/lines", "/api/strategy/model", "/prep"]:
         assert client.get(url).status_code == 401, url
+    anon = client.get("/api/agents").json()          # what the agents are is public; their work on runs is not
+    assert anon["signed_in"] is False and anon["runs"] == 0 and len(anon["agents"]) == 7
+    assert all(not a["intelligence"]["history"] for a in anon["agents"].values())
+    assert client.get("/api/agents/scout").json()["identity"]["name"] == "ARCHER"
     assert client.post("/api/ledger/verify", json={}).status_code == 401
     assert client.post("/api/session", json={"name": "other", "passphrase": "other-passphrase"}).status_code == 200
     for url in reads:

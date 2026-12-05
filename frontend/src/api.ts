@@ -4,6 +4,11 @@
 import type { AgentKey, Timeline } from "./events/types";
 import type { LedgerLine } from "./events/types";
 
+/** An error answer from the API: the server's message, plus the HTTP status (401 = not signed in). */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 async function j<T>(r: Response): Promise<T> {
   if (!r.ok) {
     let msg = `${r.status}`;
@@ -11,7 +16,7 @@ async function j<T>(r: Response): Promise<T> {
       const b = await r.json();
       msg = typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail ?? b);
     } catch { /* not JSON */ }
-    throw new Error(msg);
+    throw new ApiError(msg, r.status);
   }
   return (await r.json()) as T;
 }
@@ -25,6 +30,7 @@ export interface RunRow { run_id: string; started_at: string | null; finished_at
 export interface Metric { label: string; value: string | number | null; basis: string }
 export interface AgentProfileData {
   key: string; runs: number; generated_at: string;
+  signed_in?: boolean;               // false: descriptions only, no run counted (sign in to see the agent's work)
   identity: { name: string; role: string; mission: string; category: string; responsibility: string };
   capabilities: Record<"perceives" | "processes" | "algorithms" | "decisions" | "tools" | "produces", string[]>;
   communication: { receives_from: string[]; sends_to: string[]; conflicts: string[]; collective_role: string };
@@ -118,8 +124,8 @@ export const api = {
 
   /** One agent's profile: description of its code + live stats computed from recorded runs (app/agent_stats.py). */
   agent: (key: string) =>
-    fetch("/api/agents").then((r) => j<{ runs: number; generated_at: string; agents: Record<string, Omit<AgentProfileData, "runs" | "generated_at">> }>(r))
-      .then((all) => ({ ...all.agents[key], runs: all.runs, generated_at: all.generated_at }) as AgentProfileData),
+    fetch("/api/agents").then((r) => j<{ runs: number; generated_at: string; signed_in?: boolean; agents: Record<string, Omit<AgentProfileData, "runs" | "generated_at">> }>(r))
+      .then((all) => ({ ...all.agents[key], runs: all.runs, generated_at: all.generated_at, signed_in: all.signed_in }) as AgentProfileData),
   // ---- village time: the Upgrade & Economy agent (agents/economy.py) and live raid callouts
   replan: (runId: string, after_s: number, delay_s: number) => post(`/api/runs/${runId}/replan`, { after_s, delay_s }).then((r) => j<{ timeline: Timeline; ledger_seq: number; ledger_hash: string }>(r)),
   villagePlan: (body: VillageReq) => post("/api/village/plan", body).then((r) => j<VillagePlan>(r)),

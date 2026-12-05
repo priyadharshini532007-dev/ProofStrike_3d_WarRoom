@@ -18,10 +18,11 @@ Controls are listed in [SECURITY.md](../SECURITY.md); this file is about finding
 | 11 | Medium | Signing out only deleted the cookie: a copied cookie stayed valid for 14 days | Fixed: signing out bumps the profile's session generation (`test_signing_out_ends_the_session_everywhere`) |
 | 12 | Low | Profiles made before passphrases existed are claimed by whoever signs in to them first | Open, migration only: new profiles always have a passphrase |
 | 13 | Medium | pillow 12.1.1 and python-multipart 0.0.22 had known vulnerabilities (`pip-audit`: 87 advisories) | Fixed in `requirements.txt` (pillow 13.0.0, python-multipart 0.0.31); CI's `pip-audit` checks it |
+| 15 | Info | Agent profiles (`GET /api/agents`, `/api/agents/{key}`) had to be readable before sign-in so the cover page can describe the seven agents | By design: without a session only the fixed descriptions are returned (`signed_in: false`, 0 runs, no history); activity, counts and history come only from the signed-in profile's own runs (`test_nobody_else_can_read_a_run`) |
 | 14 | Medium | `POST /api/runs/{id}/baseline` checked the session but not the run's owner: another profile could spend a model call on a run and see an answer built from its facts | Fixed: owner check (`test_nobody_else_can_read_a_run`) |
 
 ## Checks run
-- `ruff check .` with the security (S) rules: clean.
+- `ruff check .` with the security (S) rules and a complexity limit of 15 per function (C90): clean.
 - `python tools/forbidden_scan.py`: clean (no input sending, no memory reading, no secrets, `.env` ignored).
 - `npm audit`: 0 known vulnerabilities.
 - `pip-audit -r requirements.txt` (2026-12-05): 87 advisories in pillow 12.1.1 and python-multipart 0.0.22, the two

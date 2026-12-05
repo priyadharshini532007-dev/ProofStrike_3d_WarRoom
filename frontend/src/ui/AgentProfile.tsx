@@ -7,10 +7,11 @@
  */
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
-import { api, type AgentProfileData } from "../api";
+import { api, ApiError, type AgentProfileData } from "../api";
 import type { AgentKey } from "../events/types";
 import { AGENT_COLOR } from "../three/colors";
 import { agentName } from "../state/narrate";
+import { useSession } from "../state/session";
 import { ROLES } from "./roles";
 
 const TABS = ["Identity", "Capabilities", "Intelligence", "Workspace", "Communication", "Performance"] as const;
@@ -29,10 +30,21 @@ function Panel({ agent, onClose }: { agent: AgentKey; onClose: () => void }) {
   const [data, setData] = useState<AgentProfileData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signedOut, setSignedOut] = useState(false);
+  const who = useSession((s) => s.profile?.id);           // signing in (or switching profile) reloads the live part
+  const openSignIn = useSession((s) => s.setDialog);
   const load = useCallback(() => {
     setLoading(true);
-    api.agent(agent).then((d) => { setData(d); setErr(null); }).catch((e: Error) => setErr(e.message)).finally(() => setLoading(false));
-  }, [agent]);
+    api.agent(agent)
+      .then((d) => { setData(d); setErr(null); setSignedOut(false); })
+      .catch((e: Error) => {
+        const out = e instanceof ApiError && e.status === 401;
+        setSignedOut(out);
+        setData(null);
+        setErr(out ? null : e.message);
+      })
+      .finally(() => setLoading(false));
+  }, [agent, who]);  // eslint-disable-line react-hooks/exhaustive-deps -- `who` only triggers the reload
   useEffect(load, [load]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -68,6 +80,22 @@ function Panel({ agent, onClose }: { agent: AgentKey; onClose: () => void }) {
         ))}
       </div>
       <div className="ap-body" id="ap-panel" role="tabpanel" aria-labelledby={`ap-tab-${tab}`} tabIndex={0}>
+        {data?.signed_in === false && (
+          <p className="hint ap-signin-note">
+            Showing what {data.identity.name} is and does. Its live status, history and measured performance come only
+            from runs your profile started. <button onClick={() => openSignIn(true)}>Sign in</button>
+          </p>
+        )}
+        {signedOut && (
+          <div className="ap-err ap-signin">
+            <p>Sign in to see what {role.name} has done on your runs: its live status, history, tool calls and measured
+              performance come only from runs your profile started.</p>
+            <button className="primary" onClick={() => openSignIn(true)}>Sign in</button>
+            <p className="ap-fallback-label">Role description (static, from the code):</p>
+            <p>{role.short}</p>
+            <ul>{role.does.map((d) => <li key={d}>{d}</li>)}</ul>
+          </div>
+        )}
         {err && (
           <div className="ap-err">
             Live profile unavailable: {err}. The backend (<code>uvicorn app.main:app</code>) computes it from recorded runs.

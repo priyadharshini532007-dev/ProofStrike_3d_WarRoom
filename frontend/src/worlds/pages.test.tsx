@@ -313,6 +313,27 @@ describe("agent profile panel", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry" })); await tick(10); });
     render(<AgentProfile agent={null} onClose={() => {}} />);
   });
+  it("asks you to sign in, not to restart the backend, when the live part needs a session", async () => {
+    useSession.setState({ profile: null, loaded: true, dialog: false });
+    mockFetch({ "/api/agents": { status: 401, body: { detail: "sign in with a local profile first" } } });
+    render(<AgentProfile agent="scout" onClose={() => {}} />);
+    await act(async () => { await tick(10); });
+    expect(screen.getByText(/Sign in to see what ARCHER has done on your runs/)).toBeTruthy();
+    expect(screen.queryByText(/Live profile unavailable/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(useSession.getState().dialog).toBe(true);
+    mockFetch({ "/api/agents": PROFILE_DATA });
+    await act(async () => { useSession.setState({ profile: { id: "P-1", name: "me", created_at: "" }, dialog: false }); await tick(10); });
+    expect(screen.queryByText(/Sign in to see what/)).toBeNull();
+  });
+  it("shows every agent's description before sign-in, and says where the live part comes from", async () => {
+    mockFetch({ "/api/agents": { ...structuredClone(PROFILE_DATA), runs: 0, signed_in: false } });
+    render(<AgentProfile agent="scout" onClose={() => {}} />);
+    await act(async () => { await tick(10); });
+    expect(screen.getByText(/Showing what ARCHER is and does/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Capabilities" }));
+    expect(screen.queryByText(/Live profile unavailable/)).toBeNull();
+  });
 });
 
 describe("small helpers", () => {

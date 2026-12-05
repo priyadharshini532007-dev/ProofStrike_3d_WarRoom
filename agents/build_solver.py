@@ -57,6 +57,11 @@ def solve(workers: dict[str, float], items: list, wars: list[dict]) -> tuple[dic
         for needed in it.requires:
             model.add(start[it.id] >= end[needed])
 
+    return _stages(cp_model, model, _objectives(model, items, end, horizon), items, start, on)
+
+
+def _objectives(model, items: list, end: dict, horizon: int) -> list:
+    """Fewest missed deadlines; then the total finish of priority 5, 4 ... 1; then the last finish."""
     objectives = []
     late = []
     for it in items:
@@ -74,7 +79,11 @@ def solve(workers: dict[str, float], items: list, wars: list[dict]) -> tuple[dic
     for it in items:
         model.add(last >= end[it.name])
     objectives.append(last)
+    return objectives
 
+
+def _stages(cp_model, model, objectives: list, items: list, start: dict, on: dict) -> tuple[dict, bool] | None:
+    """Solve each objective in turn, fixing its optimum before the next; hints carry the last plan forward."""
     best: dict | None = None
     proven = True
     for objective in objectives:

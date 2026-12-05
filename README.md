@@ -132,13 +132,17 @@ Interactive reference: http://localhost:8000/docs while the backend runs.
 
 ## 17. Tests and tools
 - Tests: `python -m pytest tests_py -q` and `npm --prefix frontend test`
-- Lint: `ruff check .` and `npm --prefix frontend run lint` (TypeScript, React hooks, accessibility rules)
+- Lint: `ruff check .` (errors, security rules, complexity at most 15 per function) and `npm --prefix frontend run lint`
+  (TypeScript, React hooks, accessibility rules)
+- Browser tests: `npm --prefix frontend run e2e` (Playwright, Chromium; first time `npx --prefix frontend playwright
+  install chromium`): axe-core with colour contrast on every page and keyboard-only sign-in, against the real backend on
+  a throwaway store
 - Coverage: `python -m pytest tests_py --cov` and `npm --prefix frontend run coverage`. Both fail below 98 % line
   coverage (`.coveragerc` `fail_under`, `frontend/vite.config.ts` `thresholds`). Left out on purpose, and listed in
   those files: the offline training scripts `vision/train.py` and `vision/prelabel.py`, the two WebGL scenes
   (`src/three/WarRoom.tsx`, `src/game/GameScene.tsx`: a test runner has no GPU, they are checked in the browser), and
   the bootstrap shims `src/main.tsx` and `src/game/planWorker.ts`.
-- CI: `.github/workflows/ci.yml` runs lint, type-check, tests with coverage, build, `pip-audit` and `npm audit` on
+- CI: `.github/workflows/ci.yml` runs lint, type-check, tests with coverage, the browser tests, build, `pip-audit` and `npm audit` on
   every push; Dependabot (`.github/dependabot.yml`) proposes dependency updates weekly
 - All checks with timings into `docs/RESULTS.md`: `python tools/run_all_checks.py` (writes only real command output)
 - Pre-commit hooks: `pip install pre-commit && pre-commit install` (ruff, YAML, whitespace, private-key check)

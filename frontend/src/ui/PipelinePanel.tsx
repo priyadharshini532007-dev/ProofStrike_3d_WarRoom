@@ -122,9 +122,9 @@ function OutcomeForm({ runId }: { runId: string }) {
         .catch((er: Error) => setMsg(`Not recorded: ${er.message}`));
     }}>
       <b>Report the real result</b> (you played it yourself; Proofstrike never plays):
-      <select value={stars} onChange={(e) => setStars(Number(e.target.value))}>{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n}★</option>)}</select>
-      <input type="number" min={0} max={100} value={pct} onChange={(e) => setPct(Number(e.target.value))} />%
-      <input placeholder="note (optional)" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+      <select aria-label="Stars won" value={stars} onChange={(e) => setStars(Number(e.target.value))}>{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n}★</option>)}</select>
+      <input type="number" aria-label="Destruction percent" min={0} max={100} value={pct} onChange={(e) => setPct(Number(e.target.value))} />%
+      <input aria-label="Note (optional)" placeholder="note (optional)" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
       <button className="primary">Record</button>
       {msg && <span className="hint">{msg}</span>}
     </form>

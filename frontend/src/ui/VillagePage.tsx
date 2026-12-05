@@ -9,6 +9,7 @@ import { useState } from "react";
 import { api, type UpgradeIn, type VillagePlan, type WarWindow } from "../api";
 import { useSession } from "../state/session";
 import { ProfileChip } from "./ProfileChip";
+import SkipLink from "./SkipLink";
 
 type Row = UpgradeIn & { key: number; costRes: "" | "gold" | "elixir" | "dark"; costAmount: number; after: string; by: number };
 let nextKey = 1;
@@ -71,12 +72,14 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
   const days = out ? Array.from(new Set(out.plan.map((p) => Math.floor(p.start_h / 24)))).sort((a, b) => a - b) : [];
   return (
     <div className="kbpage village">
+      <SkipLink />
       <header className="wh">
         <button className="back" onClick={onExit}>← Back to the war room</button>
         <div className="brand"><b>PROOFSTRIKE</b> <span>Village time: upgrade planner</span></div>
         <a className="wlink" href="#/worlds">Simulation worlds</a>
         <ProfileChip />
       </header>
+      <main id="main" tabIndex={-1}>
       <p className="hint">Enter what the game shows. The Upgrade &amp; Economy agent plans builders, Laboratory and heroes so no hero is
         down on a war day; GUARDIAN re-checks every rule; the plan is sealed in the Proof Ledger. Durations and timers are yours or the
         official API's: nothing is estimated.</p>
@@ -185,6 +188,7 @@ export default function VillagePage({ onExit }: { onExit: () => void }) {
           <p className="hint">Sealed in the Proof Ledger: line {out.ledger_seq}, <span className="mono">{out.ledger_hash.slice(0, 16)}…</span> · {out.note}</p>
         </section>
       )}
+      </main>
       <footer className="cover-foot">This material is unofficial and is not endorsed by Supercell.</footer>
     </div>
   );

@@ -321,7 +321,7 @@ export function Dock({ onStarted, onOpenRun, busy, health, needTaps, replays = [
             <p className="hint">
               <a href="#/worlds">World simulator</a> · <a href="#/kb">Knowledge base</a> · Click any agent station to see its profile · <button className="linkish" onClick={() => setShowHistory(!showHistory)}>history{history ? ` (${history.length})` : ""}</button>
               {replays.length > 0 && onReplay && (
-                <> · <select className="replaysel" value="" onChange={(e) => e.target.value && onReplay(e.target.value)}>
+                <> · <select className="replaysel" aria-label="Watch a recorded run" value="" onChange={(e) => e.target.value && onReplay(e.target.value)}>
                   <option value="">watch a recorded run…</option>
                   {replays.map((r) => <option key={r.file} value={r.file}>{r.label}</option>)}
                 </select></>

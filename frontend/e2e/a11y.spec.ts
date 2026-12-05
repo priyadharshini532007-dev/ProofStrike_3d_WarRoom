@@ -1,0 +1,121 @@
+// frontend/e2e/a11y.spec.ts - accessibility in a real browser: every page scanned by axe-core with the WCAG 2.2 A/AA
+// rules including colour contrast, and the main tasks done with the keyboard only (no mouse) with a visible focus.
+import { createRequire } from "node:module";
+import { expect, test, type Page } from "@playwright/test";
+
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const PAGES = [["cover", "/"], ["knowledge base", "/#/kb"], ["village planner", "/#/village"], ["simulation worlds", "/#/worlds"]] as const;
+
+async function violations(page: Page): Promise<string[]> {
+  await page.addScriptTag({ path: AXE });
+  return page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run: (c: Document, o: object) => Promise<{ violations: { id: string; nodes: { target: string[]; failureSummary?: string }[] }[] }> } }).axe;
+    const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } });
+    return r.violations.flatMap((v) => v.nodes.slice(0, 5).map((n) => `${v.id}: ${n.target.join(" ")} - ${(n.failureSummary ?? "").split("\n")[1] ?? ""}`));
+  });
+}
+
+/** Press Tab until the focused element's accessible text matches, as a keyboard user would; fails after `max` presses. */
+async function tabTo(page: Page, name: RegExp, max = 40) {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press("Tab");
+    const label = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      const label = el && "labels" in el ? [...((el as HTMLInputElement).labels ?? [])].map((l) => l.textContent).join(" ") : "";
+      return el ? `${el.getAttribute("aria-label") ?? ""} ${label} ${el.textContent ?? ""}`.trim() : "";
+    });
+    if (name.test(label)) return;
+  }
+  throw new Error(`${name} not reached with ${max} Tab presses`);
+}
+
+/** Open a page and wait until its main landmark is on screen (the live event stream keeps the network busy). */
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await page.waitForFunction(() => [...document.querySelectorAll("main")].some((m) => m.checkVisibility()), null, { timeout: 45_000 });
+  await page.waitForTimeout(800);                     // data requests settle; reduced motion is on, so nothing animates
+}
+
+async function focusVisible(page: Page) {
+  return page.evaluate(() => {
+    const el = document.activeElement as HTMLElement;
+    const s = getComputedStyle(el);
+    return (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== "none";
+  });
+}
+
+for (const [name, path] of PAGES) {
+  test(`${name}: no WCAG A/AA violations, colour contrast included`, async ({ page }) => {
+    await open(page, path);
+    expect(await violations(page)).toEqual([]);
+  });
+}
+
+test("keyboard only: skip link, then create a profile and sign in through the dialog", async ({ page }) => {
+  await open(page, "/#/kb");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(":focus")).toHaveText(/Skip to main content/);
+  expect(await focusVisible(page)).toBe(true);
+
+  await tabTo(page, /Choose a profile/);
+  expect(await focusVisible(page)).toBe(true);
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => !!document.activeElement?.closest("[role=dialog]"))).toBe(true);   // focus moved in
+
+  await page.keyboard.press("Escape");                                                                // Escape closes
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(":focus")).toHaveText(/Choose a profile/);                                // focus returns
+
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await tabTo(page, /New profile name/);
+  await page.keyboard.type("keyboard user");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("e2e-passphrase-123");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("group", { name: "Signed-in profile" }).first()).toContainText("keyboard user");
+  expect(await violations(page)).toEqual([]);
+});
+
+test("keyboard only: Tab never gets stuck and every focused control shows where focus is", async ({ page }) => {
+  await open(page, "/#/village");
+  const seen = new Set<string>();
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press("Tab");
+    const id = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      return el && el !== document.body ? `${el.tagName}:${el.textContent?.slice(0, 30)}:${el.getAttribute("aria-label") ?? ""}` : "";
+    });
+    if (!id) continue;
+    seen.add(id);
+    expect(await focusVisible(page), `no visible focus on ${id}`).toBe(true);
+  }
+  expect(seen.size).toBeGreaterThan(5);
+});
+
+test("signed in: the worlds and village pages with their content pass the same scan", async ({ page }) => {
+  await open(page, "/#/kb");
+  const r = await page.evaluate(() => fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "scan user", passphrase: "e2e-passphrase-456" }) }).then((x) => x.status));
+  expect(r).toBe(200);
+  await open(page, "/#/worlds");
+  await page.reload();
+  await page.getByRole("toolbar", { name: "View and overlays" }).waitFor();
+  expect(await violations(page)).toEqual([]);
+  await open(page, "/#/village");
+  expect(await violations(page)).toEqual([]);
+});
+
+test("analysis page: a recorded run, opened with the keyboard, passes the scan", async ({ page }) => {
+  await open(page, "/");
+  const picker = page.getByRole("combobox", { name: "Watch a recorded run" });
+  test.skip(await picker.count() === 0, "no recorded runs in public/replay");
+  await picker.focus();
+  await page.keyboard.press("ArrowDown");                         // a keyboard user picks the first recorded run
+  await page.locator(".runpage").waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(await violations(page)).toEqual([]);
+});

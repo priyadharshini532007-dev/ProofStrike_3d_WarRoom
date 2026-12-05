@@ -15,6 +15,7 @@ import { useSession } from "../state/session";
 import { ProfileChip } from "../ui/ProfileChip";
 import { BuildingList, WorldMap, type Overlays } from "./WorldMap";
 import { Notice, useDialog } from "../ui/a11y";
+import SkipLink from "../ui/SkipLink";
 
 type Mode = "split" | "player" | "opponent" | "overview";
 const PALETTE = BUILDINGS.filter((b) => b.cat !== "core" && b.cat !== "wall").map((b) => b.kind);
@@ -86,7 +87,7 @@ export default function WorldsPage({ onExit }: { onExit: () => void }) {
     return (
       <div className="worlds">
         <WorldsHeader onExit={onExit} />
-        <div className="w-empty"><p>Choose a local profile to keep your worlds apart.</p><button className="primary" onClick={() => setDialog(true)}>Choose a profile</button></div>
+        <main id="main" tabIndex={-1} className="w-empty"><p>Choose a local profile to keep your worlds apart.</p><button className="primary" onClick={() => setDialog(true)}>Choose a profile</button></main>
       </div>
     );
 
@@ -137,6 +138,7 @@ export default function WorldsPage({ onExit }: { onExit: () => void }) {
   return (
     <div className="worlds">
       <WorldsHeader onExit={onExit} />
+      <main id="main" tabIndex={-1}>
       <div className="wbar" role="toolbar" aria-label="View and overlays">
         {(["split", "player", "opponent", "overview"] as Mode[]).map((m) => (
           <button key={m} className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => setMode(m)}>{m === "split" ? "Split screen" : m === "player" ? "Your world" : m === "opponent" ? "Opponent" : "All worlds"}</button>
@@ -169,6 +171,7 @@ export default function WorldsPage({ onExit }: { onExit: () => void }) {
 
       {pending && kind && <Explain exp={pending.exp} kind={kind} busy={busy} onPlace={confirm} onCancel={() => setPending(null)} />}
       {attack && <AttackReport r={attack} onClose={() => setAttack(null)} />}
+      </main>
       <footer>Proofstrike game model (original rules and stats); an approximation, not the real game's numbers. This material is unofficial and is not endorsed by Supercell.</footer>
     </div>
   );
@@ -176,12 +179,15 @@ export default function WorldsPage({ onExit }: { onExit: () => void }) {
 
 function WorldsHeader({ onExit }: { onExit: () => void }) {
   return (
+    <>
+    <SkipLink />
     <header className="wh">
       <button className="back" onClick={onExit}>← Back to the war room</button>
       <div className="brand"><b>PROOFSTRIKE</b> <span>Simulation worlds on the server</span></div>
       <a className="wlink" href="#/kb">Knowledge base</a>
       <ProfileChip />
     </header>
+    </>
   );
 }
 
