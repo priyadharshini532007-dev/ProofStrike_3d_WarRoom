@@ -74,11 +74,17 @@ export function ProfileDialog() {
             ))}
           </div>
         )}
-        {picked && (
+        {picked && picked.has_passphrase === false && (
+          // Made before passphrases existed: the server refuses to let a browser claim it (docs/SECURITY_AUDIT.md, finding 12).
+          <p className="hint" role="status">{picked.name} was made before passphrases existed, so it cannot be claimed from a
+            browser. On the computer that runs Proofstrike, run <code>python -m tools.set_passphrase {picked.id}</code>, then
+            sign in here.</p>
+        )}
+        {picked && picked.has_passphrase !== false && (
           <form className="pdlg-new" aria-label="Sign in" onSubmit={(e) => { e.preventDefault(); void go({ profile_id: picked.id, passphrase: pass }); }}>
-            <label>{picked.has_passphrase === false ? `Choose a passphrase for ${picked.name} (8 characters or more)` : `Passphrase for ${picked.name}`}
-              <input type="password" value={pass} maxLength={128} minLength={picked.has_passphrase === false ? 8 : 1} onChange={(e) => setPass(e.target.value)} required ref={passRef}
-                autoComplete={picked.has_passphrase === false ? "new-password" : "current-password"} /></label>
+            <label>{`Passphrase for ${picked.name}`}
+              <input type="password" value={pass} maxLength={128} minLength={1} onChange={(e) => setPass(e.target.value)} required ref={passRef}
+                autoComplete="current-password" /></label>
             <button className="primary" disabled={busy || !pass}>Sign in</button>
           </form>
         )}

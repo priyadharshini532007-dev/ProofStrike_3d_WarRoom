@@ -5,7 +5,8 @@ app/profiles.py - local profiles, signed sessions, access control and the server
 Profiles: a display name, a local passphrase (at least MIN_PASSPHRASE characters, stored only as a salted scrypt
 hash) and, optionally, a player tag used ONLY as a non-sensitive reference id. No game passwords, no e-mail, no
 one-time codes, no game login: Proofstrike never asks for or stores any game account credential. Wrong passphrases
-are throttled per profile (MAX_FAILURES a minute).
+are throttled per profile (MAX_FAILURES a minute). A profile made before passphrases existed cannot be signed in to
+over the web: its owner sets the passphrase on the computer that runs Proofstrike (tools/set_passphrase.py).
 Sessions: an HttpOnly, SameSite=Strict cookie "ps_session" = "<profile id>.<generation>.<issued unix time>.<HMAC-SHA256>"
 signed with PROOFSTRIKE_SECRET from .env, or a random key generated once into store/session.key (git-ignored). Sessions
 expire after SESSION_DAYS; signing out bumps the profile's generation, which ends every session it had on every
@@ -82,6 +83,21 @@ def hash_passphrase(passphrase: str, salt: bytes | None = None) -> str:
 def check_passphrase(passphrase: str, stored: str) -> bool:
     """Constant-time check of a passphrase against its stored scrypt hash."""
     return hmac.compare_digest(hash_passphrase(passphrase, bytes.fromhex(stored.split("$", 1)[0])), stored)
+
+
+def set_passphrase(db, pid: str, passphrase: str) -> bool:
+    """Store a new passphrase hash for a profile and sign out all of its sessions; False when there is no such profile.
+
+    Only tools/set_passphrase.py calls this, on the computer that runs Proofstrike: the web sign-in never sets the
+    passphrase of an existing profile, so a profile made before passphrases existed cannot be claimed over the network
+    (docs/SECURITY_AUDIT.md, finding 12).
+    """
+    if len(passphrase) < MIN_PASSPHRASE:
+        raise ValueError(f"a passphrase needs at least {MIN_PASSPHRASE} characters")
+    cur = db.execute("UPDATE profiles SET pass_hash=?, session_gen = session_gen + 1 WHERE id=?",
+                     (hash_passphrase(passphrase), pid))
+    db.commit()
+    return cur.rowcount == 1
 
 
 def sign(secret: bytes, profile_id: str, issued: int | None = None, generation: int = 0) -> str:
@@ -234,14 +250,17 @@ class ProfileStore:
         return hash_passphrase(passphrase)
 
     def authenticate(self, pid: str, passphrase: str) -> None:
-        """Check a profile's passphrase, throttling repeated failures; an old profile without one sets it here."""
+        """Check a profile's passphrase, throttling repeated failures.
+
+        A profile made before passphrases existed is refused rather than handed to whoever signs in first: its owner
+        sets the passphrase on the computer that runs Proofstrike (tools/set_passphrase.py).
+        """
         r = self.db.execute("SELECT pass_hash FROM profiles WHERE id=?", (pid,)).fetchone()
         if not r:
             raise HTTPException(404, "unknown profile")
-        if not r[0]:                    # made before passphrases existed: the next sign-in sets one
-            self.db.execute("UPDATE profiles SET pass_hash=? WHERE id=?", (self.long_enough(passphrase), pid))
-            self.db.commit()
-            return
+        if not r[0]:
+            raise HTTPException(403, "this profile was made before passphrases existed: set its passphrase on the "
+                                     f"computer that runs Proofstrike with: python -m tools.set_passphrase {pid}")
         recent, now = self.failures[pid], time.monotonic()
         while recent and now - recent[0] > 60:
             recent.popleft()

@@ -26,9 +26,9 @@ Proofstrike is a local, read-only analysis tool. This page lists what it protect
 | Vulnerable dependencies | Pinned versions (`requirements.txt`, `package-lock.json`); `pip-audit` and `npm audit` in CI; Dependabot weekly | `.github/workflows/ci.yml` |
 
 ## Not claimed
-- Profiles made before passphrases existed have none; the first sign-in to such a profile sets it. Anyone who reaches
-  the API before the owner could claim it. New profiles always have one. Findings: `docs/SECURITY_AUDIT.md`.
-- Local passphrases only: no multi-factor sign-in, no account recovery (a forgotten passphrase means a new profile).
+- Local passphrases only: no multi-factor sign-in. A profile made before passphrases existed, or one whose passphrase
+  is forgotten, gets a new passphrase only on the computer that runs Proofstrike (`python -m tools.set_passphrase <id>`,
+  which needs access to the store); the web sign-in never sets one. Findings: `docs/SECURITY_AUDIT.md`.
 - The ledger proves the record was not changed after it was written, not that the facts were right.
 - Rate limits are in memory, per process: fine for one local user, not a multi-tenant service.
 - The API is meant for localhost. Exposing it on a network needs HTTPS, `PROOFSTRIKE_SECRET` and

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.security import RateLimit, is_image
 from tests_py.test_api import FakeDetector, FakeLLM, png
+from tools import set_passphrase as set_passphrase_tool
 
 
 @pytest.fixture
@@ -94,7 +95,13 @@ def test_rate_limit_returns_429(tmp_path):
     assert int(c.post("/x").headers["retry-after"]) >= 1
 
 
-def test_profiles_need_their_passphrase_and_old_ones_set_it_at_the_next_sign_in(client):
+def answers(*typed):
+    """A stand-in for getpass that returns what the owner would type, in order."""
+    it = iter(typed)
+    return lambda _prompt: next(it)
+
+
+def test_profiles_need_their_passphrase_and_old_ones_are_claimed_only_on_this_computer(client):
     pid = client.get("/api/session").json()["profile"]["id"]
     listed = client.get("/api/profiles").json()["profiles"]
     assert listed[0]["has_passphrase"] and not {"player_tag", "pass_hash"} & set(listed[0])
@@ -102,14 +109,47 @@ def test_profiles_need_their_passphrase_and_old_ones_set_it_at_the_next_sign_in(
     client.delete("/api/session")
     assert client.post("/api/session", json={"profile_id": pid, "passphrase": "wrong-passphrase"}).status_code == 401
     assert client.post("/api/session", json={"profile_id": pid, "passphrase": "test-passphrase"}).status_code == 200
-    client.app.state.ledger.db.execute("UPDATE profiles SET pass_hash=NULL WHERE id=?", (pid,))   # made before this
-    client.app.state.ledger.db.commit()
-    assert client.post("/api/session", json={"profile_id": pid, "passphrase": "abc"}).status_code == 422
+    db = client.app.state.ledger.db
+    db.execute("UPDATE profiles SET pass_hash=NULL WHERE id=?", (pid,))       # a profile made before passphrases
+    db.commit()
+    client.delete("/api/session")
+    r = client.post("/api/session", json={"profile_id": pid, "passphrase": "a-new-passphrase"})
+    assert r.status_code == 403 and f"tools.set_passphrase {pid}" in r.json()["detail"]      # nobody claims it remotely
+    assert db.execute("SELECT pass_hash FROM profiles WHERE id=?", (pid,)).fetchone()[0] is None
+    assert client.get("/api/session").status_code == 401
+    store = str(client.app.state.ledger.dir)
+    assert set_passphrase_tool.main([pid, "--store", store], ask=answers("a-new-passphrase", "a-new-passphrase")) == 0
     assert client.post("/api/session", json={"profile_id": pid, "passphrase": "a-new-passphrase"}).status_code == 200
     for _ in range(5):
         assert client.post("/api/session", json={"profile_id": pid, "passphrase": "guess-guess"}).status_code == 401
     assert client.post("/api/session", json={"profile_id": pid, "passphrase": "a-new-passphrase"}).status_code == 429
     assert "test-passphrase" not in client.app.state.ledger.jsonl.read_text(encoding="utf-8")
+
+
+def test_the_passphrase_tool_changes_nothing_unless_every_check_passes(client, tmp_path):
+    pid = client.get("/api/session").json()["profile"]["id"]
+    store, db = str(client.app.state.ledger.dir), client.app.state.ledger.db
+    before = db.execute("SELECT pass_hash, session_gen FROM profiles WHERE id=?", (pid,)).fetchone()
+    tool = set_passphrase_tool.main
+    assert tool([pid, "--store", str(tmp_path / "nowhere")], ask=answers()) == 2               # no database there
+    assert tool(["P-0000000000", "--store", store], ask=answers()) == 2                         # no such profile
+    assert tool([pid, "--store", store], ask=answers()) == 2                                    # has one: needs --replace
+    assert tool([pid, "--store", store, "--replace"], ask=answers("short")) == 2                # too short
+    assert tool([pid, "--store", store, "--replace"], ask=answers("long-enough-1", "long-enough-2")) == 2  # differ
+    assert db.execute("SELECT pass_hash, session_gen FROM profiles WHERE id=?", (pid,)).fetchone() == before
+    assert client.get("/api/session").status_code == 200
+    assert tool([pid, "--store", store, "--replace"], ask=answers("forgotten-reset", "forgotten-reset")) == 0
+    assert client.get("/api/session").status_code == 401                     # the old cookie is signed out everywhere
+    assert client.post("/api/session", json={"profile_id": pid, "passphrase": "test-passphrase"}).status_code == 401
+    assert client.post("/api/session", json={"profile_id": pid, "passphrase": "forgotten-reset"}).status_code == 200
+
+
+def test_set_passphrase_refuses_short_passphrases_and_unknown_profiles(client):
+    from app.profiles import set_passphrase
+    db = client.app.state.ledger.db
+    with pytest.raises(ValueError):
+        set_passphrase(db, "P-0000000000", "short")
+    assert set_passphrase(db, "P-0000000000", "long-enough-passphrase") is False
 
 
 def test_nobody_else_can_read_a_run(client):
