@@ -117,6 +117,8 @@ def test_nobody_else_can_read_a_run(client):
     for url in reads:
         assert client.get(url).status_code == 403, url
     assert client.post("/api/ledger/verify", json={"run_id": run_id}).status_code == 403
+    assert client.post(f"/api/runs/{run_id}/baseline").status_code == 403         # would spend a model call on it
+    assert client.post(f"/api/runs/{run_id}/approval", json={"decision": "approved"}).status_code == 403
     assert run_id not in [x["run_id"] for x in client.get("/api/runs").json()["runs"]]
     assert client.get("/api/agents").json()["runs"] == 0
     assert client.get("/prep").json()["run"] is None
