@@ -10,7 +10,7 @@
 
 | Area | What is enforced |
 |---|---|
-| Tests | 221 backend tests (pytest, coverage gate 98 %, last full run 98.57 %), 148 frontend tests (Vitest, gate 98 %), 13 browser tests (Playwright, Chromium, against the production build) |
+| Tests | 221 backend tests (pytest, coverage gate 98 %, last full run 98.58 %), 148 frontend tests (Vitest, gate 98 %), 13 browser tests (Playwright, Chromium, against the production build) |
 | Code quality | ruff with bug, security (Bandit rules), complexity (at most 15 per function) and docstring rules; ESLint with React and jsx-a11y rules; TypeScript `strict` |
 | Security | strict Content-Security-Policy (no eval, no inline script), Origin check on writes, SameSite=Strict HttpOnly sessions that can be revoked, scrypt passphrases, owner-only reads, rate limits, Host allow-list, magic-byte upload checks; `pip-audit` and `npm audit` clean; no secret in the git history |
 | Accessibility | axe-core WCAG 2.2 A/AA scan with colour contrast on every page in a real browser, keyboard-only sign-in, visible focus, a title and `main` landmark per page, reflow at 320 px, forced-colours and more-contrast modes, reduced motion, 2D fallback for the 3D views |

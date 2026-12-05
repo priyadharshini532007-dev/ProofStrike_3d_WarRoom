@@ -8,7 +8,7 @@ Scores are a self-assessment against measured evidence, not an external audit. N
 | Code Quality | 9.5 | ruff with bug, security, complexity (at most 15 per function) and docstring rules (every public class, method and function documented), all enforced in CI; ESLint and TypeScript `strict` clean; profiles a `ProfileStore` class, run routes in `app/runs_api.py`, pipeline split into stage helpers | no static type checker (mypy) on the Python side; some long JSX lines |
 | Security | 9.0 | strict Content-Security-Policy on the built page (no eval: event validation compiled at build time); Origin check on state-changing requests; scrypt passphrases, revocable SameSite=Strict sessions, owner-only reads, IP rate limits, Host allow-list, magic-byte uploads; CSP/COOP/CORP/HSTS headers; `pip-audit` and `npm audit` clean; no secret in the git history | no third-party review; rate limits in memory per process |
 | Efficiency | 9.0 | ledger verification reused while unchanged: 214 ms to 14 ms on an 849-line copy of the real store; `GET /api/agents` 245 ms to 36 ms; CP-SAT time-limited (5 s wall, deterministic) | 1 MB 3D chunk; model latency and frame rate unmeasured |
-| Testing | 9.5 | 221 backend tests (coverage gate 98 %, last full run 98.57 %); 148 frontend tests with a 98 % gate; 13 Playwright tests against the production build and the real backend; planted claims 20/20; grid fit and estimator measured on held-out data | no real-model test; no full upload-to-receipt run in the browser |
+| Testing | 9.5 | 221 backend tests (coverage gate 98 %, last full run 98.58 %); 148 frontend tests with a 98 % gate; 13 Playwright tests against the production build and the real backend; planted claims 20/20; grid fit and estimator measured on held-out data | no real-model test; no full upload-to-receipt run in the browser |
 | Accessibility | 9.5 | axe-core WCAG 2.2 A/AA with colour contrast on every page including the game and analysis pages; keyboard-only sign-in, visible focus, focus return; a title, `main` landmark and skip link per page; reflow at 320 px; forced-colours and more-contrast modes; described 3D canvases; 2D mode; reduced motion | no screen-reader session recorded |
 | Problem Statement Alignment | 9.0 | all seven agents execute, are recorded and shown; detector retrained at 960 px (test mAP50 0.387 to 0.974); grid fit passes 36/37 held-out screenshots with detector boxes; estimator held-out error 5.63 points (was 46.5) against the game model; CP-SAT Build Mode | detector mAP50 0.974 is on the training villages, not new bases; estimates calibrated on the game model, not real battles; no model keys on this machine |
 
@@ -21,7 +21,7 @@ lower overall number reflects defects and gaps found since, not a regression in 
 ## Checks executed on the final tree
 | Check | Result |
 |---|---|
-| `pytest tests_py` with coverage | 219 passed; 4129 statements, 59 missed (98.57%) |
+| `pytest tests_py` with coverage | 221 passed; 4148 statements, 59 missed (98.58%) |
 | `ruff check .` (with C90, max complexity 15) | clean |
 | `tools/forbidden_scan.py` | clean |
 | `eval/planted_test.py` | 20 of 20 false claims struck |
